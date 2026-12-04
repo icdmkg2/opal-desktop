@@ -1760,6 +1760,14 @@ void ComposeControls::setGlass(bool enabled) {
 	}
 	_glass = enabled;
 	_header->setTransparent(enabled);
+	_voiceRecordBar->setGlassPill(enabled ? Fn<QRect()>([=] {
+		const auto column = _st.padding.right()
+			+ _send->width()
+			+ glassSendSkip();
+		const auto bar = _voiceRecordBar->height();
+		const auto full = _wrap->height();
+		return QRect(0, bar - full, _wrap->width() - column, full);
+	}) : Fn<QRect()>());
 	_tabbedSelectorToggle->setPaintBackground(!enabled);
 	updateControlsGeometry(_wrap->size());
 	_wrap->update();

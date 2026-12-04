@@ -69,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "opal/opal_chat_lock.h"
+#include "opal/opal_ghost.h"
 #include "mainwindow.h"
 #include "payments/payments_checkout_process.h"
 #include "spellcheck/spellcheck_types.h"
@@ -4628,7 +4629,7 @@ void History::translateOfferFrom(LanguageId id) {
 	} else if (!_translation) {
 		_translation = std::make_unique<HistoryTranslation>(this, id);
 		using Flag = PeerData::TranslationFlag;
-		if (peer->autoTranslation()
+		if ((peer->autoTranslation() || Opal::IsAutoTranslateChat(peer->id))
 			&& (peer->translationFlag() == Flag::Enabled)) {
 			translateTo(Core::App().settings().translateTo());
 		}

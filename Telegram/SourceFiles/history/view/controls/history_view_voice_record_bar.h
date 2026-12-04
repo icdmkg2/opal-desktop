@@ -96,6 +96,9 @@ public:
 
 	void orderControls();
 
+	// Paints the bar as the frosted compose pill, in bar coordinates.
+	void setGlassPill(Fn<QRect()> pill);
+
 	[[nodiscard]] rpl::producer<SendActionUpdate> sendActionUpdates() const;
 	[[nodiscard]] rpl::producer<VoiceToSend> sendVoiceRequests() const;
 	[[nodiscard]] rpl::producer<QString> sendTextRequests() const;
@@ -267,6 +270,7 @@ private:
 	rpl::lifetime _recordingLifetime;
 
 	std::optional<Ui::RoundRect> _backgroundRect;
+	Fn<QRect()> _glassPill;
 	Ui::Animations::Simple _showLockAnimation;
 	Ui::Animations::Simple _lockToStopAnimation;
 	Ui::Animations::Simple _showListenAnimation;

@@ -1587,6 +1587,28 @@ void Manager::notificationReplied(
 	}
 }
 
+void Manager::notificationReacted(
+		NotificationId id,
+		const QString &emoji) {
+	if (!id.contextId.sessionId
+		|| !id.contextId.peerId
+		|| emoji.isEmpty()
+		|| Core::App().passcodeLocked()) {
+		return;
+	}
+	const auto session = system()->findSession(id.contextId.sessionId);
+	if (!session) {
+		return;
+	}
+	const auto history = session->data().history(id.contextId.peerId);
+	const auto item = history->owner().message(history->peer, id.msgId);
+	if (item && item->canReact()) {
+		item->toggleReaction(
+			Data::ReactionId{ emoji },
+			HistoryReactionSource::Quick);
+	}
+}
+
 void Manager::notificationActionActivated(
 		NotificationId id,
 		const QString &actionId) {

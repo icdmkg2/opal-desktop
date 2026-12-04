@@ -24,6 +24,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_item_preview.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "data/data_message_reaction_id.h"
+#include "opal/opal_settings.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
@@ -728,6 +730,34 @@ Notification::Notification(
 	_reply->setClickedCallback([this] {
 		showReplyField();
 	});
+	if (Opal::Enabled(Opal::Option::NotifyReactions)
+		&& _item
+		&& _item->canReact()) {
+		const auto emoji = {
+			QString::fromUtf8("ð"), // thumbs up
+			QString::fromUtf8("â¤"), // red heart
+			QString::fromUtf8("ð¥"), // fire
+		};
+		for (const auto &text : emoji) {
+			auto button = object_ptr<Ui::RoundButton>(
+				this,
+				rpl::single(text),
+				st::defaultBoxButton);
+			button->setTextTransform(
+				Ui::RoundButtonTextTransform::NoTransform);
+			button->setFullWidth(st::defaultBoxButton.height);
+			button->setClickedCallback([=] {
+				if (_item && _item->canReact()) {
+					_item->toggleReaction(
+						Data::ReactionId{ text },
+						HistoryReactionSource::Quick);
+					unlinkHistoryInManager();
+				}
+			});
+			button->hide();
+			_reactions.push_back(std::move(button));
+		}
+	}
 	_replyPadding = st::notifyMinHeight - st::notifyPhotoPos.y() - st::notifyPhotoSize;
 	updateReplyGeometry();
 	_reply->hide();
@@ -751,6 +781,12 @@ Notification::Notification(
 
 void Notification::updateReplyGeometry() {
 	_reply->moveToRight(_replyPadding, height() - _reply->height() - _replyPadding);
+	auto right = _replyPadding + _reply->width();
+	for (const auto &button : _reactions) {
+		right += st::notifyBorderWidth * 4;
+		button->moveToRight(right, _reply->y());
+		right += button->width();
+	}
 }
 
 void Notification::refreshLang() {
@@ -763,6 +799,9 @@ void Notification::prepareActionsCache() {
 	auto actionsTop = st::notifyTextTop + st::semiboldFont->height;
 	auto replyRight = _replyPadding - st::notifyBorderWidth;
 	auto actionsCacheWidth = _reply->width() + replyRight + fadeWidth;
+	for (const auto &button : _reactions) {
+		actionsCacheWidth += button->width() + st::notifyBorderWidth * 4;
+	}
 	auto actionsCacheHeight = height() - actionsTop - st::notifyBorderWidth;
 	auto actionsCacheImg = QImage(
 		QSize(actionsCacheWidth, actionsCacheHeight)
@@ -775,6 +814,16 @@ void Notification::prepareActionsCache() {
 		st::notifyFadeRight.fill(p, style::rtlrect(0, 0, fadeWidth, actionsCacheHeight, actionsCacheWidth));
 		p.fillRect(style::rtlrect(fadeWidth, 0, actionsCacheWidth - fadeWidth, actionsCacheHeight, actionsCacheWidth), st::notificationBg);
 		p.drawPixmapRight(replyRight, _reply->y() - actionsTop, actionsCacheWidth, replyCache);
+		auto right = replyRight + _reply->width();
+		for (const auto &button : _reactions) {
+			right += st::notifyBorderWidth * 4;
+			p.drawPixmapRight(
+				right,
+				button->y() - actionsTop,
+				actionsCacheWidth,
+				Ui::GrabWidget(button.data()));
+			right += button->width();
+		}
 	}
 	_buttonsCache = Ui::PixmapFromImage(std::move(actionsCacheImg));
 }
@@ -839,6 +888,9 @@ void Notification::actionsOpacityCallback() {
 	update();
 	if (!a_actionsOpacity.animating() && _actionsVisible) {
 		_reply->show();
+		for (const auto &button : _reactions) {
+			button->show();
+		}
 	}
 }
 
@@ -1120,6 +1172,10 @@ void Notification::toggleActionButtons(bool visible) {
 		a_actionsOpacity.start([this] { actionsOpacityCallback(); }, _actionsVisible ? 0. : 1., _actionsVisible ? 1. : 0., st::notifyActionsDuration);
 		_reply->clearState();
 		_reply->hide();
+		for (const auto &button : _reactions) {
+			button->clearState();
+			button->hide();
+		}
 	}
 }
 

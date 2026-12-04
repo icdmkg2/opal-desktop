@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "apiwrap.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_ghost.h"
+#include "opal/opal_recurring.h"
 #include "opal/opal_text.h"
 
 #include "api/api_attached_stickers.h"
@@ -1524,15 +1526,14 @@ void ApiWrap::markContentsRead(
 	for (const auto &item : items) {
 		if (!item->markContentsRead(true) || !item->isRegular()) {
 			continue;
+		} else if (Opal::GhostReadsFor(item->history()->peer->id)) {
+			continue;
 		}
 		if (const auto channel = item->history()->peer->asChannel()) {
 			channelMarkedIds[channel].push_back(MTP_int(item->id));
 		} else {
 			markedIds.push_back(MTP_int(item->id));
 		}
-	}
-	if (Opal::Enabled(Opal::Option::GhostReadReceipts)) {
-		return;
 	}
 	if (!markedIds.isEmpty()) {
 		request(MTPmessages_ReadMessageContents(
@@ -1552,7 +1553,7 @@ void ApiWrap::markContentsRead(
 void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
 	if (!item->markContentsRead(true)
 		|| !item->isRegular()
-		|| Opal::Enabled(Opal::Option::GhostReadReceipts)) {
+		|| Opal::GhostReadsFor(item->history()->peer->id)) {
 		return;
 	}
 	const auto ids = MTP_vector<MTPint>(1, MTP_int(item->id));
@@ -4015,7 +4016,7 @@ void ApiWrap::sendAction(const SendAction &action) {
 		} else if (sublist && sublist->parentChat()) {
 			sublist->readTillEnd();
 		} else {
-			if (::Opal::Enabled(::Opal::Option::GhostReadReceipts)
+			if (::Opal::GhostReadsFor(action.history->peer->id)
 				&& ::Opal::Enabled(::Opal::Option::GhostReadOnSend)) {
 				::Opal::AllowNextRead(action.history->peer->id.value);
 			}
@@ -4958,6 +4959,7 @@ void ApiWrap::sendMessage(
 		bool commandOnly) {
 	const auto history = message.action.history;
 	const auto peer = history->peer;
+	[[maybe_unused]] const auto recurring = Opal::TakeRecurring(message);
 	if (Opal::Enabled(Opal::Option::StripTracking)) {
 		Opal::StripTrackingParams(message.textWithTags);
 	}

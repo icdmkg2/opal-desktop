@@ -59,11 +59,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "webrtc/webrtc_video_track.h"
 
+#include "opal/opal_glass_panels.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_history_view_voice_record_bar.h"
 #include "styles/style_layers.h"
 #include "styles/style_media_player.h"
+#include "styles/style_opal.h"
 
 #include <tgcalls/VideoCaptureInterface.h>
 
@@ -2652,6 +2654,16 @@ void VoiceRecordBar::init() {
 		}
 		if (_backgroundRect) {
 			_backgroundRect->paint(p, rect());
+		} else if (_glassPill) {
+			const auto pill = _glassPill();
+			const auto radius = st::historyComposeGlassRadius;
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(_st.bg);
+			p.drawRoundedRect(pill, radius, radius);
+			if (Opal::GlassPanels()) {
+				Opal::PaintGlassRoundedRect(p, this, pill, radius, _st.bg->c);
+			}
 		} else {
 			p.fillRect(clip, _st.bg);
 		}
@@ -3864,6 +3876,11 @@ bool VoiceRecordBar::takeTTLState() const {
 	const auto hasTtl = !_ttlButton->isDisabled();
 	_ttlButton->clearState();
 	return hasTtl;
+}
+
+void VoiceRecordBar::setGlassPill(Fn<QRect()> pill) {
+	_glassPill = std::move(pill);
+	update();
 }
 
 void VoiceRecordBar::orderControls() {

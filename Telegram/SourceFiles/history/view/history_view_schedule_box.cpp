@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_schedule_box.h"
 
 #include "api/api_common.h"
+#include "opal/opal_settings.h"
 #include "base/qt/qt_key_modifiers.h"
 #include "base/event_filter.h"
 #include "base/unixtime.h"
@@ -268,8 +269,9 @@ void ScheduleBox(
 
 	if (repeat) {
 		const auto boxShow = box->uiShow();
+		const auto free = Opal::Enabled(Opal::Option::FreeRepeat);
 		const auto showPremiumPromo = [=] {
-			if (session->premium()) {
+			if (session->premium() || free) {
 				return false;
 			}
 			Settings::ShowPremiumPromoToast(
@@ -288,10 +290,10 @@ void ScheduleBox(
 		auto locked = Data::AmPremiumValue(
 			session
 		) | rpl::map([=](bool premium) {
-			return !premium;
+			return !premium && !free;
 		});
 		const auto row = box->addRow(Ui::ChooseRepeatPeriod(box, {
-			.value = session->premium() ? *repeat : TimeId(),
+			.value = (session->premium() || free) ? *repeat : TimeId(),
 			.locked = std::move(locked),
 			.filter = showPremiumPromo,
 			.changed = [=](TimeId value) { *repeat = value; },

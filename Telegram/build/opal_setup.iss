@@ -9,10 +9,10 @@
 
 #define MyAppShortName "Opal"
 #define MyAppName "Opal"
-#define MyAppVersion "1.0"
+#define MyAppVersion "1.1"
 #define MyAppPublisher "Opal contributors"
 #define MyAppURL "https://github.com/icdmkg2/opal-desktop"
-#define MyAppExeName "Telegram.exe"
+#define MyAppExeName "Opal.exe"
 #define MyAppId "9E2B7C41-5D3A-4F86-A1C7-0B8E6F2D4A93"
 #define ReleasePath SourcePath + "..\..\out\Release"
 #define ModulesFolder "modules\x64"
@@ -55,12 +55,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "{#ReleasePath}\Telegram.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ReleasePath}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ReleasePath}\{#ModulesFolder}\TelegramWidgetHelper.exe"; DestDir: "{app}\{#ModulesFolder}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#ReleasePath}\{#ModulesFolder}\d3d\d3dcompiler_47.dll"; DestDir: "{app}\{#ModulesFolder}\d3d"; Flags: ignoreversion skipifsourcedoesntexist
 
+[InstallDelete]
+; Opal 1.0 was Telegram.exe; later versions are Opal.exe.
+Type: files; Name: "{app}\Telegram.exe"
+
 [Icons]
-Name: "{group}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; AppUserModelID: "Opal.OpalDesktop"; AppUserModelToastActivatorCLSID: "2A72F4FB-193D-4E51-9056-B382CE66A8B5"
 Name: "{group}\{cm:UninstallProgram,{#MyAppShortName}}"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 

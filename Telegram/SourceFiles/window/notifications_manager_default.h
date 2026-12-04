@@ -301,6 +301,7 @@ private:
 	bool _fromScheduled = false;
 	object_ptr<Ui::IconButton> _close;
 	object_ptr<Ui::RoundButton> _reply;
+	std::vector<object_ptr<Ui::RoundButton>> _reactions;
 	object_ptr<Background> _background = { nullptr };
 	object_ptr<Ui::InputField> _replyArea = { nullptr };
 	object_ptr<Ui::IconButton> _replySend = { nullptr };

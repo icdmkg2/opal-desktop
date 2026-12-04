@@ -321,6 +321,21 @@ void ForgetItem(not_null<const HistoryItem*> item) {
 	store.edits.remove(item);
 }
 
+std::vector<not_null<const HistoryItem*>> KeptItems() {
+	const auto &store = Instance();
+	auto result = std::vector<not_null<const HistoryItem*>>();
+	result.reserve(store.deleted.size() + store.edits.size());
+	for (const auto &item : store.deleted) {
+		result.push_back(item);
+	}
+	for (const auto &[item, list] : store.edits) {
+		if (!list.empty() && !store.deleted.contains(item)) {
+			result.push_back(item);
+		}
+	}
+	return result;
+}
+
 namespace {
 
 // The sticker as one still image: lottie and video stickers give their

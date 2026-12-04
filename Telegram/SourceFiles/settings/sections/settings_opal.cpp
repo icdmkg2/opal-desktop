@@ -20,6 +20,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_icons.h"
 
 #include "opal/opal_updater.h"
+#include "opal/opal_ghost.h"
+#include "opal/opal_recurring.h"
+#include "opal/opal_smart_folders.h"
+#include "opal/opal_theme_store.h"
 #include "opal/opal_version.h"
 
 #include "core/application.h"
@@ -153,11 +157,20 @@ void SetupGeneral(
 	AddToggle(container, u"Always appear offline"_q, Option::GhostOnline);
 	AddToggle(container, u"Don't mark stories as viewed"_q, Option::GhostStories);
 	AddToggle(container, u"Read chat when replying"_q, Option::GhostReadOnSend);
+	AddButtonWithIcon(
+		container,
+		rpl::single(u"Ghost chats"_q),
+		st::settingsButtonNoIcon
+	)->setClickedCallback([=] {
+		::Opal::ShowGhostChatsBox(controller);
+	});
 	AddAbout(
 		container,
 		u"Messages you read stay unread for the sender. "
 		"Chats still look read on this device. When you reply, "
-		"the chat can be marked as read for the sender."_q);
+		"the chat can be marked as read for the sender. Ghost chats "
+		"keep ghost mode in chosen chats only: right-click a chat and "
+		"choose Ghost mode in this chat."_q);
 
 	Ui::AddSkip(container);
 	Ui::AddSubsectionTitle(container, rpl::single(u"Details"_q));
@@ -200,6 +213,16 @@ void SetupGeneral(
 		container,
 		u"Right-click a chat to hide it from the list or lock it. Both ask "
 		"for the chat code to open. Notifications still arrive."_q);
+	AddToggle(
+		container,
+		u"Unlock with Windows Hello"_q,
+		Option::ChatLockHello);
+	AddAbout(
+		container,
+		u"Opens locked and hidden chats with your fingerprint, face or "
+		"Windows PIN. The chat code still works. For Opal itself, set a "
+		"local passcode in Privacy and Security and turn on Windows "
+		"Hello there."_q);
 }
 
 void AddAppIconPicker(not_null<Ui::VerticalLayout*> container) {
@@ -509,6 +532,14 @@ void AddThemeFileButtons(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
 	const auto filter = u"Opal theme (*.opaltheme *.json)"_q;
+	AddButtonWithIcon(
+		container,
+		rpl::single(u"Theme store"_q),
+		st::settingsButton,
+		{ &st::menuIconPalette }
+	)->setClickedCallback([=] {
+		::Opal::ShowThemeStoreBox(controller);
+	});
 	AddButtonWithIcon(
 		container,
 		rpl::single(u"Share theme"_q),
@@ -1150,11 +1181,19 @@ void SetupChats(
 	Ui::AddSubsectionTitle(container, rpl::single(u"Message history"_q));
 	AddToggle(container, u"Keep deleted messages"_q, Option::KeepDeleted);
 	AddToggle(container, u"Keep edit history"_q, Option::KeepEditHistory);
+	AddButtonWithIcon(
+		container,
+		rpl::single(u"Search kept messages"_q),
+		st::settingsButtonNoIcon
+	)->setClickedCallback([=] {
+		::Opal::ShowKeptSearchBox(controller);
+	});
 	AddAbout(
 		container,
 		u"Messages deleted by others stay in the chat, marked as "
 		"\"deleted\". Right-click an edited message to see its edit "
-		"history. Both are kept until you restart Opal."_q);
+		"history. Search kept messages finds text in both, across all "
+		"chats. They are kept until you restart Opal."_q);
 
 	Ui::AddSkip(container);
 	AddSlider(container, u"Sticker size"_q, Number::StickerSize, 10, [](
@@ -1264,11 +1303,19 @@ void SetupChats(
 	)->setClickedCallback([=] {
 		::Opal::ShowFolderPresetsBox(controller);
 	});
+	AddButtonWithIcon(
+		container,
+		rpl::single(u"Smart folders"_q),
+		st::settingsButtonNoIcon
+	)->setClickedCallback([=] {
+		::Opal::ShowSmartFoldersBox(controller);
+	});
 	AddAbout(
 		container,
 		u"Chats you open get a tab over the messages; middle-click or the "
 		"cross closes one. Press Ctrl+K anywhere to search chats and "
-		"actions."_q);
+		"actions. Smart folders gather unread mentions, chats waiting "
+		"for your reply, bots and unread chats."_q);
 
 	Ui::AddSkip(container);
 	Ui::AddSubsectionTitle(container, rpl::single(u"Links"_q));
@@ -1278,6 +1325,40 @@ void SetupChats(
 		container,
 		u"Links you send lose utm_ tags, fbclid, gclid and similar "
 		"tracking parameters. Previews you add by hand are still sent."_q);
+
+	Ui::AddSkip(container);
+	Ui::AddSubsectionTitle(container, rpl::single(u"Scheduling"_q));
+	AddToggle(
+		container,
+		u"Repeat scheduled messages without Premium"_q,
+		Option::FreeRepeat);
+	AddButtonWithIcon(
+		container,
+		rpl::single(u"Recurring messages"_q),
+		st::settingsButtonNoIcon
+	)->setClickedCallback([=] {
+		::Opal::ShowRecurringBox(controller);
+	});
+	AddAbout(
+		container,
+		u"Schedule a text message and pick Repeat, for example every "
+		"week. Opal keeps the next copies scheduled on Telegram's "
+		"servers, so they are sent on time even while Opal is closed, as "
+		"long as you open it now and then."_q);
+
+	Ui::AddSkip(container);
+	Ui::AddSubsectionTitle(container, rpl::single(u"Translation"_q));
+	AddToggle(
+		container,
+		u"Translate chats without Premium"_q,
+		Option::FreeTranslation);
+	AddAbout(
+		container,
+		u"Chats in another language get a Translate bar at the top: one "
+		"click shows every message in your language. From the bar's menu, "
+		"Always translate this chat translates it each time it opens. "
+		"Turn on Translate entire chats in Settings, Chat settings, "
+		"Translate messages."_q);
 
 	Ui::AddSkip(container);
 	Ui::AddSubsectionTitle(container, rpl::single(u"Text snippets"_q));

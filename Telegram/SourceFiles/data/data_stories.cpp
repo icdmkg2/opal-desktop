@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_stories.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_ghost.h"
 
 #include "apiwrap.h"
 #include "base/const_string.h"
@@ -1269,7 +1270,7 @@ void Stories::markAsRead(FullStoryId id, bool viewed) {
 		return;
 	}
 	const auto story = *maybeStory;
-	const auto ghost = Opal::Enabled(Opal::Option::GhostStories);
+	const auto ghost = Opal::GhostStoriesFor(id.peer);
 	if (story->expired() && story->inProfile() && !ghost) {
 		_incrementViewsPending[id.peer].emplace(id.story);
 		if (!_incrementViewsTimer.isActive()) {

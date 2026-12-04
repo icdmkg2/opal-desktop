@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "themes": [
+    {
+      "name": "Lavender Night",
+      "author": "Opal",
+      "description": "Soft lilac bubbles on a deep plum night.",
+      "file": "lavender-night.opaltheme"
+    },
+    {
+      "name": "Mono",
+      "author": "Opal",
+      "description": "Black and white, square bubbles, no tails.",
+      "file": "mono.opaltheme"
+    },
+    {
+      "name": "Mint",
+      "author": "Opal",
+      "description": "Fresh mint accent with airy glass.",
+      "file": "mint.opaltheme"
+    }
+  ]
+}

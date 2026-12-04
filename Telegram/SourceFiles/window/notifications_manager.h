@@ -325,6 +325,7 @@ public:
 		NotificationId id,
 		ActivateOptions &&options = {});
 	void notificationReplied(NotificationId id, const TextWithTags &reply);
+	void notificationReacted(NotificationId id, const QString &emoji);
 	void notificationActionActivated(
 		NotificationId id,
 		const QString &actionId);

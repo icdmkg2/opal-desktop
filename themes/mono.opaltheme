@@ -1,0 +1,27 @@
+{
+  "opal_theme": 1,
+  "name": "Mono",
+  "colors": {
+    "day": {
+      "accent": "#9ca3af",
+      "out_bubble": "#ececec"
+    },
+    "night": {
+      "accent": "#9ca3af",
+      "out_bubble": "#2f2f2f",
+      "in_bubble": "#161616",
+      "chat_list": "#000000"
+    }
+  },
+  "values": {
+    "glass_enabled": false,
+    "glass_panels": false,
+    "amoled_black": true,
+    "blur_radius": 4,
+    "glass_tint": 90,
+    "panel_tint": 70,
+    "bubble_radius": 6,
+    "remove_message_tail": true,
+    "avatar_radius": 20
+  }
+}

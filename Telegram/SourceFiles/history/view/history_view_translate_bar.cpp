@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "opal/opal_ghost.h"
 #include "core/ui_integration.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_changes.h"
@@ -462,6 +463,18 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 			Ui::TranslateMenuDont(tr::now, translateOfferedFrom),
 			addToIgnoreList,
 			&st::menuIconBlock);
+	}
+	{
+		const auto peerId = history->peer->id;
+		const auto automatic = Opal::IsAutoTranslateChat(peerId);
+		_menu->addAction(automatic
+			? u"Stop translating automatically"_q
+			: u"Always translate this chat"_q, [=] {
+			Opal::SetAutoTranslateChat(peerId, !automatic);
+			if (!automatic && !history->translatedTo()) {
+				history->translateTo(to);
+			}
+		}, &st::menuIconTranslate);
 	}
 	const auto hideBar = [=] {
 		showHiddenToast(history->peer);

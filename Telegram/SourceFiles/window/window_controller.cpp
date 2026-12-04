@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_controller.h"
+#include "opal/opal_recurring.h"
 #include "opal/opal_updater.h"
 #include "opal/opal_welcome.h"
 
@@ -213,6 +214,7 @@ void Controller::showAccount(
 
 			Opal::ScheduleWelcome(_sessionController.get());
 			Opal::ScheduleUpdateCheck(_sessionController.get());
+			Opal::StartRecurring(_sessionController.get());
 
 			_sessionController->activeChatChanges(
 			) | rpl::on_next([=] {

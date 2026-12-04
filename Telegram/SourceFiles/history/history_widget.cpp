@@ -725,6 +725,14 @@ HistoryWidget::HistoryWidget(
 
 	_topShadow->hide();
 	_topBar->setGlass(true);
+	_voiceRecordBar->setGlassPill([=] {
+		const auto glass = composeGlassMargins();
+		return QRect(
+			glass.left(),
+			0,
+			width() - glass.left() - glass.right() - composeSendCircleSkip(),
+			_voiceRecordBar->height());
+	});
 
 	_attachDragAreas = DragArea::SetupDragAreaToContainer(
 		this,

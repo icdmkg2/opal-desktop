@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "platform/win/notifications_manager_win.h"
 
 #include "window/notifications_utilities.h"
+#include "opal/opal_settings.h"
 #include "window/window_session_controller.h"
 #include "base/platform/win/base_windows_co_task_mem.h"
 #include "base/platform/win/base_windows_rpcndr_h.h"
@@ -85,8 +86,24 @@ crl::time LastSettingsQueryMs/* = 0*/;
             arguments="action=mark&amp;)" + wid + LR"("
             activationType="background"/>
 )";
+	// Opal: quick reactions, after Mark as read so its text lookup by
+	// the first action without an image still finds that one.
+	const auto reaction = [&](int index, const wchar_t *emoji) {
+		return LR"(
+        <action
+            content=")" + std::wstring(emoji) + LR"("
+            arguments="action=react&amp;r=)"
+				+ std::to_wstring(index) + L"&amp;" + wid + LR"("
+            activationType="background"/>
+)";
+	};
+	const auto reactions = (options.hideReplyButton
+		|| !::Opal::Enabled(::Opal::Option::NotifyReactions))
+		? std::wstring()
+		: (reaction(0, L"👍") + reaction(1, L"❤"));
 	const auto actions = (options.hideReplyButton ? L"" : fastReply)
-		+ (options.hideMarkAsRead ? L"" : markAsRead);
+		+ (options.hideMarkAsRead ? L"" : markAsRead)
+		+ reactions;
 	return LR"(
 <toast launch="action=open&amp;)" + wid + LR"(">
 	<visual>
@@ -738,6 +755,13 @@ void Manager::Private::handleActivation(const ToastActivation &activation) {
 		manager->notificationReplied(id, text);
 	} else if (action == "mark") {
 		manager->notificationReplied(id, TextWithTags());
+	} else if (action == "react") {
+		const auto index = parsed.value("r").toInt();
+		manager->notificationReacted(
+			id,
+			(index == 0)
+				? QString::fromUtf8("ð")
+				: QString::fromUtf8("â¤"));
 	} else {
 		manager->notificationActivated(id, {
 			.draft = std::move(text),

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_histories.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_ghost.h"
 
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
@@ -699,7 +700,10 @@ void Histories::reportPendingDeliveries() {
 	for (auto i = begin(pending); i != end(pending);) {
 		auto &[peer, ids] = *i;
 		auto list = QVector<MTPint>();
-		if (_deliveryReportSent.contains(peer)) {
+		if (Opal::IsGhostChat(peer->id)) {
+			i = pending.erase(i);
+			continue;
+		} else if (_deliveryReportSent.contains(peer)) {
 			++i;
 			continue;
 		} else if (ids.size() > kReportDeliveriesPerRequest) {
@@ -766,7 +770,7 @@ void Histories::sendReadRequests() {
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
 
-	if (Opal::Enabled(Opal::Option::GhostReadReceipts)
+	if (Opal::GhostReadsFor(history->peer->id)
 		&& !Opal::ConsumeAllowedRead(history->peer->id.value)) {
 		state.willReadTill = 0;
 		state.willReadWhen = 0;

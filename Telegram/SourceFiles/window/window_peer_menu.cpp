@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_admin.h"
 #include "opal/opal_chat_tools.h"
 #include "opal/opal_chat_lock.h"
+#include "opal/opal_ghost.h"
+#include "opal/opal_split.h"
 #include "opal/opal_ids.h"
 #include "opal/opal_settings.h"
 
@@ -863,6 +865,13 @@ void Filler::addNewWindow(bool addSeparator) {
 				strong));
 		}
 	}, &st::menuIconNewWindow);
+	if (!peer->isForum() || _topic) {
+		_addAction(u"Open in split view"_q, [=] {
+			if (const auto strong = weak.get()) {
+				Opal::OpenInSplitView(controller, strong);
+			}
+		}, &st::menuIconNewWindow);
+	}
 	if (addSeparator) {
 		AddSeparatorAndShiftUp(_addAction);
 	}
@@ -2000,6 +2009,11 @@ void Filler::fillContextMenuActions() {
 			: u"Lock chat"_q, [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
+		_addAction(Opal::IsGhostChat(peer->id)
+			? u"Turn off ghost mode here"_q
+			: u"Ghost mode in this chat"_q, [=] {
+			Opal::ToggleGhostChat(controller, peer);
+		}, &st::menuIconStealth);
 	}
 	addCopyId();
 	if (const auto user = _peer->asUser()) {
@@ -2087,6 +2101,11 @@ void Filler::fillHistoryActions() {
 			: u"Lock chat"_q, [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
+		_addAction(Opal::IsGhostChat(peer->id)
+			? u"Turn off ghost mode here"_q
+			: u"Ghost mode in this chat"_q, [=] {
+			Opal::ToggleGhostChat(controller, peer);
+		}, &st::menuIconStealth);
 	}
 	addTranslate();
 	addReport();

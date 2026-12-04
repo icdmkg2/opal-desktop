@@ -64,6 +64,10 @@ enum class Option {
 	ChatTabs,
 	AnimatedAurora,
 	AutoUpdateCheck,
+	ChatLockHello,
+	FreeTranslation,
+	FreeRepeat,
+	NotifyReactions,
 };
 
 enum class Number {

@@ -13,6 +13,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "opal/opal_data.h"
+#include "opal/opal_settings.h"
+#include "base/system_unlock.h"
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/password_input.h"
@@ -121,6 +123,45 @@ void UpdateListPresence(not_null<PeerData*> peer) {
 	return field;
 }
 
+// Windows Hello as a second way in: offered once the box shows, and
+// again from its left button.
+void AddSystemUnlock(not_null<Ui::GenericBox*> box, Fn<void()> done) {
+	if (!Enabled(Option::ChatLockHello)) {
+		return;
+	}
+	base::SystemUnlockStatus(
+	) | rpl::filter([](base::SystemUnlockAvailability status) {
+		return status.known;
+	}) | rpl::take(1) | rpl::on_next([=](
+			base::SystemUnlockAvailability status) {
+		if (!status.available) {
+			return;
+		}
+		const auto weak = base::make_weak(box.get());
+		const auto unlock = [=] {
+			const auto strong = weak.get();
+			if (!strong) {
+				return;
+			}
+			base::SuggestSystemUnlock(
+				strong,
+				u"Unlock the chat in Opal"_q,
+				[=](base::SystemUnlockResult result) {
+					crl::on_main([=] {
+						const auto strong = weak.get();
+						if (strong
+							&& result == base::SystemUnlockResult::Success) {
+							strong->closeBox();
+							done();
+						}
+					});
+				});
+		};
+		box->addLeftButton(rpl::single(u"Windows Hello"_q), unlock);
+		InvokeQueued(box, unlock);
+	}, box->lifetime());
+}
+
 void ShowCodeBox(
 		not_null<Window::SessionController*> controller,
 		QString title,
@@ -141,6 +182,7 @@ void ShowCodeBox(
 		box->setFocusCallback([=] { field->setFocusFast(); });
 		box->addButton(rpl::single(u"Unlock"_q), submit);
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+		AddSystemUnlock(box, done);
 	}));
 }
 

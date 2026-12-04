@@ -1,0 +1,26 @@
+{
+  "opal_theme": 1,
+  "name": "Mint",
+  "colors": {
+    "day": {
+      "accent": "#34c3a0",
+      "out_bubble": "#d8f7ee"
+    },
+    "night": {
+      "accent": "#34c3a0",
+      "out_bubble": "#1c5c4c",
+      "in_bubble": "#1b2422"
+    }
+  },
+  "values": {
+    "glass_enabled": true,
+    "glass_panels": true,
+    "amoled_black": false,
+    "blur_radius": 11,
+    "glass_tint": 50,
+    "panel_tint": 30,
+    "bubble_radius": 18,
+    "remove_message_tail": false,
+    "avatar_radius": 50
+  }
+}

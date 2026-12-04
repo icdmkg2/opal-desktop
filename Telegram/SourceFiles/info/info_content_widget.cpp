@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_content_widget.h"
 
+#include "opal/opal_glass_panels.h"
+
 #include "api/api_who_reacted.h"
 #include "boxes/peer_list_box.h"
 #include "data/data_channel.h"
@@ -160,7 +162,9 @@ bool ContentWidget::isStackBottom() const {
 
 void ContentWidget::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
-	if (_paintPadding.isNull()) {
+	if (Opal::GlassPanels() && _controller->wrap() == Wrap::Side) {
+		Opal::PaintGlassPanel(p, this, e->rect(), _bg->c);
+	} else if (_paintPadding.isNull()) {
 		p.fillRect(e->rect(), _bg);
 	} else {
 		const auto &r = e->rect();

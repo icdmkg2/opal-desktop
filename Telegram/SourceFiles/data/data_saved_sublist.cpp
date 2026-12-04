@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_saved_sublist.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_ghost.h"
 
 #include "api/api_unread_things.h"
 #include "apiwrap.h"
@@ -654,7 +655,7 @@ void SavedSublist::sendReadTillRequest() {
 	if (_readRequestTimer.isActive()) {
 		_readRequestTimer.cancel();
 	}
-	if (Opal::Enabled(Opal::Option::GhostReadReceipts)) {
+	if (Opal::GhostReadsFor(parentChat->id)) {
 		return;
 	}
 	const auto api = &_parent->session().api();

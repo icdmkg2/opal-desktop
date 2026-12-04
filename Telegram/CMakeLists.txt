@@ -2204,6 +2204,7 @@ PRIVATE
     opal/opal_icons.h
     opal/opal_intro.cpp
     opal/opal_intro.h
+    opal/opal_kept_search.cpp
     opal/opal_admin.cpp
     opal/opal_admin.h
     opal/opal_media_download.cpp
@@ -2224,12 +2225,16 @@ PRIVATE
     opal/opal_bookmarks.h
     opal/opal_palette.cpp
     opal/opal_palette.h
+    opal/opal_recurring.cpp
+    opal/opal_recurring.h
     opal/opal_updater.cpp
     opal/opal_updater.h
     opal/opal_welcome.cpp
     opal/opal_welcome.h
     opal/opal_chat_lock.cpp
     opal/opal_chat_lock.h
+    opal/opal_ghost.cpp
+    opal/opal_ghost.h
     opal/opal_chat_tabs.cpp
     opal/opal_chat_tabs.h
     opal/opal_chat_tools.cpp
@@ -2242,10 +2247,16 @@ PRIVATE
     opal/opal_ids.h
     opal/opal_settings.cpp
     opal/opal_settings.h
+    opal/opal_smart_folders.cpp
+    opal/opal_smart_folders.h
     opal/opal_snow.cpp
     opal/opal_snow.h
+    opal/opal_split.cpp
+    opal/opal_split.h
     opal/opal_text.cpp
     opal/opal_text.h
+    opal/opal_theme_store.cpp
+    opal/opal_theme_store.h
     speech/speech_catalog.cpp
     speech/speech_catalog.h
     speech/speech_model_rules.cpp
@@ -3165,7 +3176,12 @@ else()
         set(bundle_identifier "com.tdesktop.Telegram")
     endif()
     set(bundle_entitlements "Telegram.entitlements")
-    set(output_name "Telegram")
+    if (WIN32)
+        # Opal ships as Opal.exe, so it never looks like Telegram Desktop.
+        set(output_name "Opal")
+    else()
+        set(output_name "Telegram")
+    endif()
 endif()
 
 if (CMAKE_GENERATOR STREQUAL Xcode)

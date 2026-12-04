@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_replies_list.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_ghost.h"
 
 #include "apiwrap.h"
 #include "core/application.h"
@@ -969,7 +970,7 @@ void RepliesList::sendReadTillRequest() {
 	if (_readRequestTimer.isActive()) {
 		_readRequestTimer.cancel();
 	}
-	if (Opal::Enabled(Opal::Option::GhostReadReceipts)) {
+	if (Opal::GhostReadsFor(_history->peer->id)) {
 		return;
 	}
 	const auto api = &_history->session().api();

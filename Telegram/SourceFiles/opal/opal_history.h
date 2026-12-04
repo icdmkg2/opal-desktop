@@ -44,6 +44,12 @@ void RecordEdit(
 
 void ForgetItem(not_null<const HistoryItem*> item);
 
+// Every message with a kept deletion or edit, for search.
+[[nodiscard]] std::vector<not_null<const HistoryItem*>> KeptItems();
+
+// Search over the kept deleted messages and old texts, in all chats.
+void ShowKeptSearchBox(not_null<Window::SessionController*> controller);
+
 // Message menu items that can be hidden, in the order of the bits in
 // Opal::Number::HiddenMenuItems.
 [[nodiscard]] std::vector<QString> HideableMenuItemTitles();

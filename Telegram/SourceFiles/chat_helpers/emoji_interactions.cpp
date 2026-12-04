@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/emoji_interactions.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_ghost.h"
 
 #include "apiwrap.h"
 #include "base/random.h"
@@ -316,7 +317,8 @@ void EmojiInteractions::sendAccumulatedOutgoing(
 			.time = (animation.startedAt - firstStartedAt) / 1000.,
 		});
 	}
-	if (bunch.interactions.empty() || Opal::Enabled(Opal::Option::GhostTyping)) {
+	if (bunch.interactions.empty()
+		|| Opal::GhostTypingFor(item->history()->peer->id)) {
 		return;
 	}
 	const auto peer = item->history()->peer;
@@ -476,7 +478,7 @@ void EmojiInteractions::playStarted(not_null<PeerData*> peer, QString emoji) {
 	const auto i = map.find(emoji);
 	const auto now = crl::now();
 	if ((i != end(map) && now - i->second < kAccumulateSeenRequests)
-		|| Opal::Enabled(Opal::Option::GhostReadReceipts)) {
+		|| Opal::GhostReadsFor(peer->id)) {
 		return;
 	}
 	_session->api().request(MTPmessages_SetTyping(

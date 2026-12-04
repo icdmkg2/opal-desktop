@@ -1,0 +1,27 @@
+{
+  "opal_theme": 1,
+  "name": "Lavender Night",
+  "colors": {
+    "day": {
+      "accent": "#a78bfa",
+      "out_bubble": "#ede7ff"
+    },
+    "night": {
+      "accent": "#a78bfa",
+      "out_bubble": "#4c3a7a",
+      "in_bubble": "#221d2e",
+      "chat_list": "#1a1624"
+    }
+  },
+  "values": {
+    "glass_enabled": true,
+    "glass_panels": true,
+    "amoled_black": false,
+    "blur_radius": 9,
+    "glass_tint": 60,
+    "panel_tint": 35,
+    "bubble_radius": 20,
+    "remove_message_tail": false,
+    "avatar_radius": 50
+  }
+}

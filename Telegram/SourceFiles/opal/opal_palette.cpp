@@ -27,7 +27,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_bookmarks.h"
 #include "opal/opal_chat_lock.h"
 #include "opal/opal_chat_tools.h"
+#include "opal/opal_history.h"
+#include "opal/opal_recurring.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_smart_folders.h"
+#include "opal/opal_split.h"
+#include "opal/opal_theme_store.h"
 #include "opal/opal_updater.h"
 #include "opal/opal_welcome.h"
 #include "settings/sections/settings_opal.h"
@@ -168,6 +173,36 @@ struct Item {
 		.keywords = u"welcome tour intro features what's new help opal"_q,
 		.icon = &st::menuIconFaq,
 		.action = [=] { ShowWelcome(controller); },
+	});
+	result.push_back({
+		.title = u"Search kept messages"_q,
+		.keywords = u"deleted edited history search find removed old"_q,
+		.icon = &st::menuIconSearch,
+		.action = [=] { ShowKeptSearchBox(controller); },
+	});
+	result.push_back({
+		.title = u"Theme store"_q,
+		.keywords = u"themes gallery colors look style opaltheme download"_q,
+		.icon = &st::menuIconPalette,
+		.action = [=] { ShowThemeStoreBox(controller); },
+	});
+	result.push_back({
+		.title = u"Split view"_q,
+		.keywords = u"split side by side two chats window tile"_q,
+		.icon = &st::menuIconNewWindow,
+		.action = [=] { SplitActiveChat(controller); },
+	});
+	result.push_back({
+		.title = u"Smart folders"_q,
+		.keywords = u"mentions unanswered reply bots unread filter folder"_q,
+		.icon = &st::menuIconMarkUnread,
+		.action = [=] { ShowSmartFoldersBox(controller); },
+	});
+	result.push_back({
+		.title = u"Recurring messages"_q,
+		.keywords = u"repeat schedule scheduled every weekly daily"_q,
+		.icon = &st::menuIconSchedule,
+		.action = [=] { ShowRecurringBox(controller); },
 	});
 	result.push_back({
 		.title = u"Check for updates"_q,

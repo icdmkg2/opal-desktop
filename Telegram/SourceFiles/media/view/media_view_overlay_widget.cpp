@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/view/media_view_overlay_widget.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_ghost.h"
 
 #include "api/api_attached_stickers.h"
 #include "api/api_peer_photo.h"
@@ -2520,6 +2521,27 @@ void OverlayWidget::fillContextMenuActions(
 				Stories::RepostStory(window, *found);
 			}
 		}, &st::mediaMenuIconForward);
+	}
+	if (story && !story->peer()->isSelf()) {
+		const auto peerId = story->peer()->id;
+		const auto stealth = Opal::GhostStoriesFor(peerId);
+		const auto global = Opal::Enabled(Opal::Option::GhostStories);
+		addAction(stealth
+			? u"Stop stealth viewing"_q
+			: u"Stealth viewing"_q, [=] {
+			if (stealth && !global) {
+				uiShow()->showToast(u"Ghost mode is on for this chat, so "
+					"its stories stay stealth. Turn it off from the "
+					"chat menu."_q);
+				return;
+			}
+			Opal::SetEnabled(Opal::Option::GhostStories, !stealth);
+			uiShow()->showToast(stealth
+				? u"Stealth viewing is off. Stories you open now count "
+					"as viewed."_q
+				: u"Stealth viewing is on. Nobody sees that you "
+					"watched their stories."_q);
+		}, &st::mediaMenuIconStealth);
 	}
 	const auto canDelete = [&] {
 		if (story && story->canDelete()) {
