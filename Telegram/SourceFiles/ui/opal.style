@@ -1,0 +1,56 @@
+/*
+This file is part of Telegram Desktop,
+the official desktop application for the Telegram messaging service.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+using "ui/basic.style";
+using "chat_helpers/chat_helpers.style";
+
+glassShadowSkip: 2px;
+glassBlurMargin: 16px;
+
+topBarGlassMargins: margins(8px, 4px, 8px, 2px);
+topBarGlassRadius: 24px;
+topBarGlassNameTop: 10px;
+topBarGlassStatusTop: 29px;
+topBarGlassTextSkip: 8px;
+
+pinnedBarGlassMargins: margins(8px, 2px, 8px, 2px);
+pinnedBarGlassRadius: 16px;
+
+historyComposeGlassMargins: margins(10px, 6px, 10px, 10px);
+historyComposeGlassRadius: 23px;
+historyComposeMaxWidth: 728px;
+historyComposeSendSkip: 8px;
+
+historyComposeGlassButton: FlatButton(historyComposeButton) {
+	bgColor: transparent;
+	overBgColor: transparent;
+	ripple: RippleAnimation(defaultRippleAnimation) {
+		color: transparent;
+	}
+}
+historyUnblockGlass: FlatButton(historyComposeGlassButton) {
+	color: attentionButtonFg;
+	overColor: attentionButtonFgOver;
+}
+
+dialogsRowSelectionMargins: margins(8px, 1px, 8px, 1px);
+dialogsRowSelectionRadius: 10px;
+
+opalPrefsHeaderHeight: 190px;
+opalPrefsLogoSize: 88px;
+opalPrefsLogoTop: 24px;
+opalPrefsTitleFont: font(20px semibold);
+opalPrefsTitleTop: 124px;
+opalPrefsVersionFont: font(14px);
+opalPrefsVersionTop: 154px;
+opalPrefsButtonLogoSize: 24px;
+
+opalIconPickerSize: 56px;
+opalIconPickerSkip: 16px;
+opalIconPickerLabelSkip: 6px;
+opalIconPickerRing: 3px;
+opalIconPickerPadding: margins(22px, 8px, 22px, 8px);

@@ -1,0 +1,225 @@
+/*
+This file is part of Telegram Desktop,
+the official desktop application for the Telegram messaging service.
+
+For license and copyright information please follow this link:
+https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
+*/
+using "ui/basic.style";
+using "ui/widgets/widgets.style";
+
+countryRipple: defaultRippleAnimation;
+
+introCoverHeight: 208px;
+introCoverMaxWidth: 880px;
+introCoverIconsMinSkip: 120px;
+introCoverLeft: icon {{ "intro_left", introCoverIconsFg }};
+introCoverRight: icon {{ "intro_right", introCoverIconsFg }};
+introCoverIcon: icon {
+	{ "intro_plane_trace", introCoverPlaneTrace },
+	{ "intro_plane_inner", introCoverPlaneInner },
+	{ "intro_plane_outer", introCoverPlaneOuter },
+	{ "intro_plane_top", introCoverPlaneTop },
+};
+introCoverIconLeft: 50px;
+introCoverIconTop: 46px;
+
+introSettingsSkip: 10px;
+
+introPhotoTop: 10px;
+
+introCoverTitle: FlatLabel(defaultFlatLabel) {
+	textFg: introTitleFg;
+	align: align(center);
+	style: TextStyle(defaultTextStyle) {
+		font: font(22px semibold);
+	}
+}
+introCoverTitleTop: 136px;
+introCoverDescription: FlatLabel(defaultFlatLabel) {
+	textFg: introDescriptionFg;
+	align: align(center);
+	style: TextStyle(defaultTextStyle) {
+		font: font(15px);
+		lineHeight: 24px;
+	}
+}
+introCoverDescriptionTop: 174px;
+introTitle: FlatLabel(defaultFlatLabel) {
+	textFg: introTitleFg;
+	style: TextStyle(defaultTextStyle) {
+		font: font(21px semibold);
+	}
+}
+introTitleTop: 1px;
+introDescription: FlatLabel(defaultFlatLabel) {
+	minWidth: 300px;
+	textFg: introDescriptionFg;
+	style: TextStyle(defaultTextStyle) {
+		lineHeight: 20px;
+	}
+}
+introDescriptionTop: 38px;
+introDescriptionCentered: FlatLabel(introDescription) {
+	align: align(top);
+}
+
+// Opal: the logo or sticker above the title, and boxed fields.
+introHeaderHeight: 116px;
+introHeaderSize: 112px;
+introBoxFieldTop: 102px;
+introBoxFieldSkip: 18px;
+introBoxPasswordTop: 92px;
+introBoxField: InputField(defaultInputField) {
+	textBg: transparent;
+	textBgActive: transparent;
+	border: 0px;
+	borderActive: 0px;
+	textMargins: margins(16px, 15px, 16px, 15px);
+	placeholderMargins: margins(0px, 0px, 0px, 0px);
+	placeholderScale: 0.;
+	placeholderShift: 0px;
+	placeholderFgActive: placeholderFg;
+	placeholderFont: font(16px);
+	style: TextStyle(defaultTextStyle) {
+		font: font(16px);
+	}
+	width: 300px;
+	heightMin: 52px;
+}
+
+introLink: defaultLinkButton;
+
+introPlaneWidth: 48px;
+introPlaneHeight: 38px;
+introHeight: 406px;
+introStepTopMin: 76px;
+introStepWidth: 380px;
+introNextTop: 266px;
+introNextSlide: 200px;
+introStepHeight: 384px;
+introContentTopAdd: 30px;
+introStepHeightFull: 590px;
+introSlideDuration: 200;
+introCoverDuration: 200;
+
+introNextButton: RoundButton(defaultActiveButton) {
+	width: 300px;
+	height: 48px;
+	radius: 12px;
+	textTop: 14px;
+	style: TextStyle(semiboldTextStyle) {
+		font: font(boxFontSize semibold);
+	}
+}
+introFragmentIcon: icon{{ "fragment", activeButtonFg }};
+introFragmentIconOver: icon{{ "fragment", activeButtonFgOver }};
+introFragmentButton: RoundButton(introNextButton) {
+	icon: introFragmentIcon;
+	iconOver: introFragmentIconOver;
+	iconPosition: point(-10px, 12px);
+}
+
+introStepFieldTop: 96px;
+introPhoneTop: 6px;
+introLinkTop: 24px;
+introUnderlineField: InputField(defaultInputField) {
+	textMargins: margins(3px, 27px, 3px, 6px);
+	style: TextStyle(defaultTextStyle) {
+		font: font(16px);
+	}
+	width: 300px;
+	heightMin: 61px;
+}
+introCountry: InputField(introBoxField) {
+}
+introCountryCode: InputField(introBoxField) {
+	textMargins: margins(4px, 15px, 4px, 15px);
+	width: 80px;
+	textAlign: align(top);
+}
+introPhone: InputField(introBoxField) {
+	width: 208px;
+}
+introQrLoginLinkTop: 346px;
+introName: introUnderlineField;
+introPassword: InputField(introBoxField) {
+	textMargins: margins(16px, 15px, 50px, 15px);
+}
+introPasswordTop: 74px;
+introPasswordHintTop: 151px;
+
+introCodeDigitFont: font(20px);
+introCodeDigitHeight: 50px;
+introCodeDigitBorderWidth: 4px;
+introCodeDigitSkip: 10px;
+
+introPasswordHint: FlatLabel(introDescriptionCentered) {
+	textFg: windowSubTextFg;
+}
+
+introResetButton: RoundButton(defaultLightButton) {
+	textFg: attentionButtonFg;
+	textFgOver: attentionButtonFgOver;
+	textBgOver: attentionButtonBgOver;
+
+	ripple: RippleAnimation(defaultRippleAnimation) {
+		color: attentionButtonBgRipple;
+	}
+}
+introResetBottom: 20px;
+
+introTermsLabel: FlatLabel(defaultFlatLabel) {
+	align: align(top);
+}
+introTermsBottom: 20px;
+
+introCountryIcon: icon {{ "intro_country_dropdown", menuIconFg }};
+introCountryIconPosition: point(18px, 22px);
+
+introErrorTop: 235px;
+introErrorBelowLinkTop: 220px;
+
+introError: FlatLabel(introDescription) {
+}
+introErrorCentered: FlatLabel(introError) {
+	align: align(center);
+}
+
+introBackButton: IconButton(defaultIconButton) {
+	width: 56px;
+	height: 56px;
+
+	icon: backButtonIcon;
+	iconOver: backButtonIconOver;
+
+	rippleAreaPosition: point(8px, 8px);
+	rippleAreaSize: 40px;
+	ripple: defaultRippleAnimationBgOver;
+}
+
+introQrTop: -18px;
+introQrPixel: 50px; // large enough
+introQrMaxSize: 180px;
+introQrBackgroundSkip: 12px;
+introQrBackgroundRadius: 8px;
+introQrLabelsWidth: 292px;
+introQrTitleWidth: 320px;
+introQrTitle: FlatLabel(defaultFlatLabel) {
+	textFg: introTitleFg;
+	align: align(top);
+	minWidth: introQrTitleWidth;
+	style: TextStyle(defaultTextStyle) {
+		font: font(20px semibold);
+	}
+}
+introQrErrorTop: 336px;
+introQrTitleTop: 196px;
+introQrStep: FlatLabel(defaultFlatLabel) {
+	minWidth: 200px;
+}
+introQrStepsTop: 232px;
+introQrStepMargins: margins(20px, 8px, 0px, 0px);
+introQrSkipTop: 360px;
+introQrCenterSize: 44px;
+introQrPlane: icon {{ "intro_qr_plane", activeButtonFg }};
