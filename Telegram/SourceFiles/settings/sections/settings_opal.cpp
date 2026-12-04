@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "opal/opal_icons.h"
 
+#include "opal/opal_updater.h"
 #include "opal/opal_version.h"
 
 #include "core/application.h"
@@ -1433,6 +1434,25 @@ void SetupChats(
 void SetupOther(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
+	Ui::AddSkip(container);
+	Ui::AddSubsectionTitle(container, rpl::single(u"Updates"_q));
+	AddButtonWithIcon(
+		container,
+		rpl::single(u"Check for updates"_q),
+		st::settingsButton,
+		{ &st::menuIconRestore }
+	)->setClickedCallback([=] {
+		::Opal::CheckForUpdates(controller);
+	});
+	AddToggle(
+		container,
+		u"Check automatically"_q,
+		Option::AutoUpdateCheck);
+	AddAbout(
+		container,
+		u"Opal looks for new versions on GitHub and installs them when "
+		"you agree. Only the request for the latest release is sent."_q);
+
 	Ui::AddSkip(container);
 	Ui::AddSubsectionTitle(container, rpl::single(u"Backup"_q));
 	const auto filter = u"Opal preferences (*.json)"_q;

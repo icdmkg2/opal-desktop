@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_chat_lock.h"
 #include "opal/opal_chat_tools.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_updater.h"
 #include "opal/opal_welcome.h"
 #include "settings/sections/settings_opal.h"
 #include "ui/layers/generic_box.h"
@@ -167,6 +168,12 @@ struct Item {
 		.keywords = u"welcome tour intro features what's new help opal"_q,
 		.icon = &st::menuIconFaq,
 		.action = [=] { ShowWelcome(controller); },
+	});
+	result.push_back({
+		.title = u"Check for updates"_q,
+		.keywords = u"update upgrade new version release download opal"_q,
+		.icon = &st::menuIconRestore,
+		.action = [=] { CheckForUpdates(controller); },
 	});
 	result.push_back({
 		.title = u"Opal Preferences"_q,

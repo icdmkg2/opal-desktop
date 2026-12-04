@@ -63,6 +63,7 @@ enum class Option {
 	Snippets,
 	ChatTabs,
 	AnimatedAurora,
+	AutoUpdateCheck,
 };
 
 enum class Number {

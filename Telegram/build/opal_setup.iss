@@ -65,7 +65,7 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppShortName}}"; Filename: "{uninstallex
 Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppShortName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppShortName}}"; Flags: nowait postinstall
 
 [UninstallDelete]
 Type: files; Name: "{app}\log*.txt"

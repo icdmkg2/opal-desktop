@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/assets/hero.png" alt="Opal: a prettier, more private Telegram Desktop" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero_light.png">
+  <img src="docs/assets/hero.png" alt="Opal: a prettier, more private Telegram Desktop" width="100%">
+</picture>
 
 <br>
 
@@ -18,7 +21,13 @@ all native and fast, with no web views.
 
 <br>
 
-[**Features**](#-privacy-your-way) &nbsp;·&nbsp; [**Install**](#-install) &nbsp;·&nbsp; [**Everything inside**](#-everything-inside) &nbsp;·&nbsp; [**Build**](#-build-from-source) &nbsp;·&nbsp; [**FAQ**](#-faq)
+[**Features**](#-privacy-your-way) &nbsp;·&nbsp; [**Install**](#-install) &nbsp;·&nbsp; [**Shortcuts**](#%EF%B8%8F-shortcuts) &nbsp;·&nbsp; [**Everything inside**](#-everything-inside) &nbsp;·&nbsp; [**Build**](#-build-from-source) &nbsp;·&nbsp; [**FAQ**](#-faq)
+
+<br><br>
+
+<img src="docs/assets/demo.webp" alt="Opal in action: the command palette, the welcome tour and live theming" width="560">
+
+<sub>Command palette, the welcome tour, and accent colors, bubbles and Day/Night changing live.</sub>
 
 </div>
 
@@ -113,6 +122,37 @@ Even the first screen got attention: boxed fields, the app icon on a soft glow, 
 
 <br>
 
+<div align="center">
+  <img src="docs/assets/make_it_yours.png" alt="Seven app icons, eight accent colors and three bubble shapes" width="100%">
+  <br><br>
+  <img src="docs/assets/day_night.png" alt="Opal Night and Opal Light" width="72%">
+</div>
+
+<br>
+
+## 🆚 Opal vs Telegram Desktop
+
+Everything Telegram Desktop does, Opal does too. These are the extras.
+
+| | Telegram Desktop | **Opal** |
+|---|:---:|:---:|
+| Ghost mode (read receipts, typing, online, stories) | — | ✅ |
+| Keep deleted messages and edit history | — | ✅ |
+| Hide or lock individual chats | — | ✅ |
+| Strip tracking from sent links | — | ✅ |
+| Command palette | — | ✅ |
+| Chat tabs | — | ✅ |
+| Text snippets | — | ✅ |
+| Liquid glass interface | — | ✅ |
+| App icons and icon packs | — | ✅ |
+| Bubble shape and avatar roundness | — | ✅ |
+| Animated aurora background | — | ✅ |
+| Download all media from a chat | — | ✅ |
+| Calculator, units and currency while typing | — | ✅ |
+| Message and media counts for any chat | — | ✅ |
+
+<br>
+
 ## 📦 Install
 
 1. Download **`OpalSetup-x64-<version>.exe`** from [Releases](https://github.com/icdmkg2/opal-desktop/releases/latest).
@@ -124,6 +164,19 @@ Even the first screen got attention: boxed fields, the app icon on a soft glow, 
 
 > [!TIP]
 > **Updates come from this repository.** Opal checks GitHub Releases every few hours and asks before installing. Each download is checked against its SHA-256 digest. You can also check by hand in *Opal Preferences → Other*, or with <kbd>Ctrl</kbd>+<kbd>K</kbd> → *Check for updates*.
+
+<br>
+
+## ⌨️ Shortcuts
+
+| Keys | Action |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Open the command palette from anywhere |
+| <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> | Move through palette results |
+| <kbd>Enter</kbd> | Open the result, or flip a quick toggle |
+| <kbd>Esc</kbd> | Close the palette |
+| `;key` + <kbd>Space</kbd> | Expand a text snippet in the message field |
+| <kbd>←</kbd> <kbd>→</kbd>, <kbd>Enter</kbd>, <kbd>Space</kbd> | Move through the welcome tour |
 
 <br>
 
@@ -196,6 +249,24 @@ Even the first screen got attention: boxed fields, the app icon on a soft glow, 
 | Sticker tools | Save a sticker as PNG or a pack as a zip, hide sticker times, unlimited recent stickers, sticker size. |
 | Message details | IDs, data center, dates, forward origin and file info, with a copy button. |
 | Fine-tuning | Seconds in timestamps, full view counts, forward counts, a pencil in place of *edited*, wide channel posts, reply colors, zalgo filter, spoilers shown. |
+
+</details>
+
+<br>
+
+## 📝 What's new
+
+<details open>
+<summary><b>1.0</b>, first release</summary>
+<br>
+
+- A full visual redesign: Opal Night, Opal Light and AMOLED palettes, liquid glass, new wallpapers and app icons.
+- Opal Preferences, with ghost mode, kept deleted messages, hidden and locked chats, and dozens of tweaks.
+- Command palette, chat tabs, text snippets, bookmarks and reminders.
+- Custom colors, icon packs, bubble shapes, animated aurora and shareable themes.
+- Download all media, chat stats, and inline calculator, units and currency.
+- A welcome tour that lets you style the app live, and a redesigned sign-in.
+- Updates straight from GitHub Releases, with a SHA-256 check.
 
 </details>
 

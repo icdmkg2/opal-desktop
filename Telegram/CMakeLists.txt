@@ -2224,6 +2224,8 @@ PRIVATE
     opal/opal_bookmarks.h
     opal/opal_palette.cpp
     opal/opal_palette.h
+    opal/opal_updater.cpp
+    opal/opal_updater.h
     opal/opal_welcome.cpp
     opal/opal_welcome.h
     opal/opal_chat_lock.cpp

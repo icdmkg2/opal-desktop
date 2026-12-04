@@ -1,0 +1,21 @@
+name: Feature request
+description: An idea that would make Opal better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the feature and how you would use it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter?
+      description: What problem does it solve for you?
+  - type: textarea
+    id: example
+    attributes:
+      label: Examples
+      description: Screenshots or links to other apps that do this well.
