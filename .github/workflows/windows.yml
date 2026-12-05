@@ -158,17 +158,34 @@ jobs:
           key: ${{ runner.os }}-x64-third-party-${{ env.CACHE_KEY }}
           restore-keys: ${{ runner.os }}-x64-third-party-
 
+      # The libraries cache is saved right after the Libraries step, even when
+      # it fails or runs out of time, so a cold build that cannot finish in one
+      # job resumes where it stopped. A complete set is saved under "-done";
+      # partial ones get the run id, because cache keys cannot be overwritten.
       - name: Libraries cache
-        uses: actions/cache@v4
+        id: libs-cache
+        uses: actions/cache/restore@v4
         with:
           path: C:\TBuild\Libraries\win64
-          key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}
-          restore-keys: ${{ runner.os }}-x64-libs-release-
+          key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-done
+          restore-keys: |
+            ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-
+            ${{ runner.os }}-x64-libs-release-
 
       - name: Libraries
+        id: libraries
+        # Leaves time in the job to save the cache.
+        timeout-minutes: 300
         run: |
           set CARGO_INCREMENTAL=0
           %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent
+
+      - name: Save libraries cache
+        if: always() && steps.libs-cache.outcome == 'success' && steps.libs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\TBuild\Libraries\win64
+          key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-${{ steps.libraries.outcome == 'success' && 'done' || format('partial-{0}', github.run_id) }}
 
       # Tag builds use the real API credentials from repository secrets.
       # Everything else uses Telegram's test credentials, so no secret is
