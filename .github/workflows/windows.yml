@@ -1,21 +1,19 @@
 name: Windows
 
-# Builds Opal for Windows x64.
+# Checks that Opal still builds for Windows x64. Releases are not made here:
+# they are built on the owner's PC with release.ps1, which uploads a draft.
 #
-# - Pushes to main, pull requests and manual runs build a Release Opal.exe and
-#   the installer, and upload them as a workflow artifact. Nothing is released.
-# - Pushing a tag vX.Y also builds, then prepares a DRAFT GitHub release with
-#   OpalSetup-x64-X.Y.exe. A draft is invisible to users and to Opal's updater
-#   (it reads releases/latest, which skips drafts) until the owner opens the
-#   release on GitHub and clicks "Publish release". That click is the approval.
-#   The draft job also runs in the "release" environment, so required
-#   reviewers set on that environment add a second approval before the draft
-#   is even created.
+# - Pushes to main and manual runs build a Release Opal.exe (with Telegram's
+#   test API credentials) and the installer, and upload them as an artifact.
+# - Every Monday a run only restores the library caches, so GitHub does not
+#   delete them after 7 days unused and the next build is not a cold one.
+#
+# Caches made on main are shared with every branch, so the cold build of the
+# libraries happens once, on main.
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -25,21 +23,13 @@ on:
       - 'snap/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/CONTRIBUTING.md'
-  pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'LICENSE'
-      - 'LEGAL'
-      - 'changelog.txt'
-      - 'snap/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/CONTRIBUTING.md'
+  schedule:
+    - cron: '0 6 * * 1'
   workflow_dispatch:
 
 concurrency:
   group: windows-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -113,7 +103,12 @@ jobs:
 
       - name: Libraries
         id: libraries
-        if: steps.libs.outputs.cache-hit != 'true' || steps.third-party.outputs.cache-hit != 'true'
+        # A scheduled run only keeps the caches alive; it never starts a
+        # cold build.
+        if: >-
+          github.event_name != 'schedule'
+          && (steps.libs.outputs.cache-hit != 'true'
+          || steps.third-party.outputs.cache-hit != 'true')
         # Stops early enough to leave time for saving the progress.
         timeout-minutes: 305
         continue-on-error: true
@@ -153,7 +148,7 @@ jobs:
   libraries-2:
     name: Libraries (part 2)
     needs: libraries-1
-    if: needs.libraries-1.outputs.done != 'true'
+    if: github.event_name != 'schedule' && needs.libraries-1.outputs.done != 'true'
     runs-on: windows-latest
     timeout-minutes: 355
     outputs:
@@ -167,7 +162,8 @@ jobs:
     name: Build (x64, Release)
     needs: [libraries-1, libraries-2]
     if: >-
-      !cancelled() && (needs.libraries-1.outputs.done == 'true'
+      !cancelled() && github.event_name != 'schedule'
+      && (needs.libraries-1.outputs.done == 'true'
       || needs.libraries-2.outputs.done == 'true')
     runs-on: windows-latest
     timeout-minutes: 300
@@ -193,18 +189,6 @@ jobs:
       - name: Set up
         uses: ./TBuild/opal-desktop/.github/actions/windows-setup
 
-      - name: Check the tag matches the version
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: |
-          SRC="$TBUILD/$REPO_NAME"
-          TAG="${GITHUB_REF_NAME#v}"
-          ISS="$(sed -nE 's/^#define MyAppVersion "([^"]+)".*/\1/p' "$SRC/Telegram/build/opal_setup.iss")"
-          if [ "$TAG" != "$OPAL_VERSION" ] || [ "$TAG" != "$ISS" ]; then
-            echo "::error::Tag v$TAG does not match OpalVersionStr ($OPAL_VERSION) and opal_setup.iss ($ISS)."
-            exit 1
-          fi
-
       - name: Restore ThirdParty
         uses: actions/cache/restore@v4
         with:
@@ -219,29 +203,10 @@ jobs:
           key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-done
           fail-on-cache-miss: true
 
-      # Tag builds use the real API credentials from repository secrets.
-      # Everything else uses Telegram's test credentials, so no secret is
-      # needed and the binary cannot leak the real ones.
-      - name: API credentials
-        shell: bash
-        env:
-          API_ID: ${{ secrets.OPAL_API_ID }}
-          API_HASH: ${{ secrets.OPAL_API_HASH }}
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            if [ -z "$API_ID" ] || [ -z "$API_HASH" ]; then
-              echo "::error::Release builds need the OPAL_API_ID and OPAL_API_HASH repository secrets."
-              exit 1
-            fi
-            echo "OPAL_API_ARGS=-D TDESKTOP_API_ID=$API_ID -D TDESKTOP_API_HASH=$API_HASH" >> $GITHUB_ENV
-          else
-            echo "OPAL_API_ARGS=-D TDESKTOP_API_TEST=ON" >> $GITHUB_ENV
-          fi
-
       - name: Opal build
         run: |
           cd %TBUILD%\%REPO_NAME%\Telegram
-          call configure.bat x64 %OPAL_API_ARGS% ^
+          call configure.bat x64 -D TDESKTOP_API_TEST=ON ^
             -D CMAKE_CONFIGURATION_TYPES=Release
           if errorlevel 1 exit /b 1
           cmake --build ..\out --config Release --target Telegram --parallel
@@ -265,39 +230,5 @@ jobs:
         with:
           name: Opal-x64-${{ env.OPAL_VERSION }}
           path: artifact\
-          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 30 || 7 }}
+          retention-days: 7
           if-no-files-found: error
-
-  draft-release:
-    name: Prepare draft release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      contents: write
-    steps:
-      - name: Download installer
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-
-      # Always a draft. Nobody sees it until the owner publishes it on GitHub.
-      - name: Create draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft -q .isDraft)" != "true" ]; then
-              echo "::error::$GITHUB_REF_NAME is already published. CI never changes a published release."
-              exit 1
-            fi
-            gh release upload "$GITHUB_REF_NAME" "dist/OpalSetup-x64-$VERSION.exe" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" "dist/OpalSetup-x64-$VERSION.exe" \
-              --draft --verify-tag --title "Opal $VERSION" --generate-notes
-          fi
-          echo "Draft ready: https://github.com/$GH_REPO/releases. Review it and click Publish release to ship."
