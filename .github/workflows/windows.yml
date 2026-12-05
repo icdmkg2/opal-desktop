@@ -1,0 +1,241 @@
+name: Windows
+
+# Builds Opal for Windows x64.
+#
+# - Pushes to main, pull requests and manual runs build a Release Opal.exe and
+#   the installer, and upload them as a workflow artifact. Nothing is released.
+# - Pushing a tag vX.Y also builds, then prepares a DRAFT GitHub release with
+#   OpalSetup-x64-X.Y.exe. A draft is invisible to users and to Opal's updater
+#   (it reads releases/latest, which skips drafts) until the owner opens the
+#   release on GitHub and clicks "Publish release". That click is the approval.
+#   The draft job also runs in the "release" environment, so required
+#   reviewers set on that environment add a second approval before the draft
+#   is even created.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'LEGAL'
+      - 'changelog.txt'
+      - 'snap/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/CONTRIBUTING.md'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'LEGAL'
+      - 'changelog.txt'
+      - 'snap/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/CONTRIBUTING.md'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (x64, Release)
+    runs-on: windows-latest
+    # The first run builds Qt and the other libraries from source; later runs
+    # restore them from the cache.
+    timeout-minutes: 350
+
+    env:
+      REPO_NAME: opal-desktop
+      PREPARE_PATH: Telegram/build/prepare/prepare.py
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Clean up preinstalled software
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          # The _Instances registry is how vswhere finds Visual Studio.
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      # prepare.py expects ../Libraries/win64 and ../ThirdParty next to the
+      # repository. They are large, so they live on C: and are linked in.
+      # The repository itself is a real folder in the workspace: cloning
+      # through a symlink is what broke the old upstream workflow, because
+      # actions/checkout then cannot attach its token and a private repo
+      # fetch fails with "could not read Username".
+      - name: Prepare directories
+        run: |
+          mkdir C:\TBuild\Libraries\win64
+          mkdir C:\TBuild\ThirdParty
+          mkdir %GITHUB_WORKSPACE%\TBuild
+          mklink /d %GITHUB_WORKSPACE%\TBuild\Libraries C:\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild\ThirdParty C:\TBuild\ThirdParty
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+
+      - name: Clone
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          path: TBuild/${{ env.REPO_NAME }}
+
+      - name: First set up
+        shell: bash
+        run: |
+          SRC="$TBUILD/$REPO_NAME"
+          SDK="$(grep "SDK version" "$SRC/docs/building-win.md" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+
+          { sha256sum "$SRC/$PREPARE_PATH" | awk '{ print $1 }'; echo "$SDK"; } > CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+          # prepare.py cherry-picks patches into some libraries.
+          git config --global user.email "ci@example.com"
+          git config --global user.name "CI"
+
+          VERSION="$(sed -nE 's/.*OpalVersionStr = "([^"]+)".*/\1/p' "$SRC/Telegram/SourceFiles/opal/opal_version.h")"
+          echo "OPAL_VERSION=$VERSION" >> $GITHUB_ENV
+          echo "Opal version: $VERSION"
+
+      - name: Check the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          SRC="$TBUILD/$REPO_NAME"
+          TAG="${GITHUB_REF_NAME#v}"
+          ISS="$(sed -nE 's/^#define MyAppVersion "([^"]+)".*/\1/p' "$SRC/Telegram/build/opal_setup.iss")"
+          if [ "$TAG" != "$OPAL_VERSION" ] || [ "$TAG" != "$ISS" ]; then
+            echo "::error::Tag v$TAG does not match OpalVersionStr ($OPAL_VERSION) and opal_setup.iss ($ISS)."
+            exit 1
+          fi
+
+      - uses: Eden-CI/msvc-dev-cmd@master
+        name: Native Tools Command Prompt
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: '14.44'
+
+      - name: NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: ThirdParty cache
+        uses: actions/cache@v4
+        with:
+          path: C:\TBuild\ThirdParty
+          key: ${{ runner.os }}-x64-third-party-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.os }}-x64-third-party-
+
+      - name: Libraries cache
+        uses: actions/cache@v4
+        with:
+          path: C:\TBuild\Libraries\win64
+          key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.os }}-x64-libs-release-
+
+      - name: Libraries
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent
+
+      # Tag builds use the real API credentials from repository secrets.
+      # Everything else uses Telegram's test credentials, so no secret is
+      # needed and the binary cannot leak the real ones.
+      - name: API credentials
+        shell: bash
+        env:
+          API_ID: ${{ secrets.OPAL_API_ID }}
+          API_HASH: ${{ secrets.OPAL_API_HASH }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [ -z "$API_ID" ] || [ -z "$API_HASH" ]; then
+              echo "::error::Release builds need the OPAL_API_ID and OPAL_API_HASH repository secrets."
+              exit 1
+            fi
+            echo "OPAL_API_ARGS=-D TDESKTOP_API_ID=$API_ID -D TDESKTOP_API_HASH=$API_HASH" >> $GITHUB_ENV
+          else
+            echo "OPAL_API_ARGS=-D TDESKTOP_API_TEST=ON" >> $GITHUB_ENV
+          fi
+
+      - name: Opal build
+        run: |
+          cd %TBUILD%\%REPO_NAME%\Telegram
+          call configure.bat x64 %OPAL_API_ARGS% ^
+            -D CMAKE_CONFIGURATION_TYPES=Release
+          if errorlevel 1 exit /b 1
+          cmake --build ..\out --config Release --target Telegram --parallel
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y | Out-Null
+            $iscc = Get-Command "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc.Source "$env:TBUILD\$env:REPO_NAME\Telegram\build\opal_setup.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = "$env:TBUILD\$env:REPO_NAME\out\Release"
+          New-Item -ItemType Directory artifact | Out-Null
+          Copy-Item "$out\Opal.exe", "$out\OpalSetup-x64-$env:OPAL_VERSION.exe" artifact\
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Opal-x64-${{ env.OPAL_VERSION }}
+          path: artifact\
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 30 || 7 }}
+          if-no-files-found: error
+
+  draft-release:
+    name: Prepare draft release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Download installer
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      # Always a draft. Nobody sees it until the owner publishes it on GitHub.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft -q .isDraft)" != "true" ]; then
+              echo "::error::$GITHUB_REF_NAME is already published. CI never changes a published release."
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" "dist/OpalSetup-x64-$VERSION.exe" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "dist/OpalSetup-x64-$VERSION.exe" \
+              --draft --verify-tag --title "Opal $VERSION" --generate-notes
+          fi
+          echo "Draft ready: https://github.com/$GH_REPO/releases. Review it and click Publish release to ship."
