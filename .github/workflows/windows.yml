@@ -61,6 +61,19 @@ jobs:
         shell: cmd
 
     steps:
+      # The runner's Visual Studio ships MSVC 14.44 only as a side-by-side
+      # toolset without ATL, and breakpad needs atlbase.h. Install it before
+      # the clean-up step removes the installer's package cache.
+      - name: Install ATL for MSVC 14.44
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -property installationPath
+          $p = Start-Process "$installer\vs_installer.exe" -Wait -PassThru -ArgumentList `
+            "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL --quiet --norestart --nocache"
+          if ($p.ExitCode -notin 0, 3010) { exit $p.ExitCode }
+          Get-ChildItem "$vs\VC\Tools\MSVC\14.44*\atlmfc\include\atlbase.h" -ErrorAction Stop
+
       - name: Clean up preinstalled software
         shell: pwsh
         run: |
