@@ -395,7 +395,7 @@ void TranslateTracker::requestSomeRich(LanguageId to, PeerId peerId) {
 		peer->input(),
 		MTP_vector<MTPint>(mtpIds),
 		MTPVector<MTPInputRichMessage>(),
-		MTP_string(to.twoLetterCode()),
+		MTP_string(Ui::TranslateLanguageCode(to)),
 		MTPstring()
 	)).done([=](const MTPmessages_TranslatedRichMessage &result) {
 		if (!_requestInProcess || (_requestToken != requestToken)) {

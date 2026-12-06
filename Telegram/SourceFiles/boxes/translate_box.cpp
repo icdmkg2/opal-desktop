@@ -399,7 +399,7 @@ bool ShowRichArticlePage(
 				peer->input(),
 				MTP_vector<MTPint>(1, MTP_int(msgId)),
 				MTPVector<MTPInputRichMessage>(),
-				MTP_string(id.twoLetterCode()),
+				MTP_string(Ui::TranslateLanguageCode(id)),
 				MTPstring())
 		).done([=](const MTPmessages_TranslatedRichMessage &result) {
 			state->requestId = 0;

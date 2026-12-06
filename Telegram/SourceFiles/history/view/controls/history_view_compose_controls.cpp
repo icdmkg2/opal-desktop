@@ -5108,6 +5108,13 @@ SendMenu::Details ComposeControls::sendButtonMenuDetails() const {
 	if (!hasSendableContent() && !_previewShown) {
 		result.effectAllowed = false;
 	}
+	if (!_field->getLastText().trimmed().isEmpty()
+		&& result.type != SendMenu::Type::Disabled) {
+		const auto that = const_cast<ComposeControls*>(this);
+		result.translate = crl::guard(_wrap.get(), [=] {
+			that->showAiComposeBox(true);
+		});
+	}
 	return result;
 }
 
@@ -5567,7 +5574,7 @@ bool ComposeControls::updateLikeShown() {
 	return false;
 }
 
-void ComposeControls::showAiComposeBox() {
+void ComposeControls::showAiComposeBox(bool translate) {
 	const auto text = prepareTextForEditMsg();
 	if (text.text.isEmpty()) {
 		return;
@@ -5602,6 +5609,7 @@ void ComposeControls::showAiComposeBox() {
 		}),
 		.send = std::move(send),
 		.setupMenu = std::move(setupMenu),
+		.startTranslate = translate,
 	});
 }
 

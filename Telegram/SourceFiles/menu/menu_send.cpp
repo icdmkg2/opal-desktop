@@ -787,6 +787,12 @@ FillMenuResult FillSendMenu(
 				details); },
 			&icons.menuWhenOnline);
 	}
+	if (sending && details.translate) {
+		menu->addAction(
+			u"Translate before sending..."_q,
+			details.translate,
+			&st::menuIconTranslate);
+	}
 	if (sending && details.replyToForward) {
 		menu->addAction(
 			tr::lng_send_reply_to_forward(tr::now),

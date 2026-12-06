@@ -88,6 +88,8 @@ enum class Number {
 	PanelTint,
 	BubbleRadius,
 	VideoSpeed,
+	// QLocale::Language last picked for translating outgoing messages.
+	OutgoingTranslateTo,
 };
 
 [[nodiscard]] bool Enabled(Option option);

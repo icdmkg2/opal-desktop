@@ -21,6 +21,10 @@ namespace Ui {
 [[nodiscard]] std::unique_ptr<TranslateProvider> CreateTranslateProvider(
 	not_null<Main::Session*> session);
 
+// ISO 639-1 code for translation requests. LanguageId::twoLetterCode cuts
+// the locale name, which is wrong for e.g. Filipino ("fil_PH" -> "fi").
+[[nodiscard]] QString TranslateLanguageCode(const LanguageId &id);
+
 [[nodiscard]] TranslateProviderRequest PrepareTranslateProviderRequest(
 	not_null<TranslateProvider*> provider,
 	not_null<PeerData*> peer,

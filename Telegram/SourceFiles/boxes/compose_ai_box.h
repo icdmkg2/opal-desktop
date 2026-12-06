@@ -39,6 +39,8 @@ struct ComposeAiBoxArgs {
 	std::shared_ptr<const Iv::RichPage> richSource;
 	Fn<void(std::shared_ptr<const Iv::RichPage>)> applyRich;
 	bool allowPrompt = false;
+	// Opal: open on the Translate tab, into the last used language.
+	bool startTranslate = false;
 };
 
 void ComposeAiBox(not_null<Ui::GenericBox*> box, ComposeAiBoxArgs &&args);

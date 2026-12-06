@@ -64,6 +64,7 @@ struct Details {
 	bool effectAllowed = false;
 	bool replyToForward = false;
 	std::optional<bool> silentByDefault;
+	Fn<void()> translate; // Opal: "Translate before sending".
 };
 
 } // namespace SendMenu

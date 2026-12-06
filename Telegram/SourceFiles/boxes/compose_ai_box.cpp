@@ -81,6 +81,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_widgets.h"
 
+#include "lang/translate_provider.h"
+#include "opal/opal_settings.h"
+
 #include <algorithm>
 #include <array>
 
@@ -568,6 +571,7 @@ private:
 		std::shared_ptr<const Iv::RichPage> page,
 		std::shared_ptr<const Iv::RichPage> display);
 	void showError(const QString &error = {});
+	[[nodiscard]] bool tryFreeTranslate(const MTP::Error &error);
 	void setAuthorId(UserId authorId);
 	void notifyLoadingChanged();
 	void notifyReadyChanged();
@@ -599,6 +603,7 @@ private:
 	Fn<void(bool)> _readyChanged;
 	Fn<void(bool)> _loadingChanged;
 	Fn<void()> _premiumFlood;
+	std::unique_ptr<Ui::TranslateProvider> _freeTranslate;
 	Fn<void(ComposeAiMode)> _modeChanged;
 	Fn<void()> _styleSelected;
 	ComposeAiMode _mode = ComposeAiMode::Style;
@@ -1363,6 +1368,15 @@ ComposeAiContent::ComposeAiContent(
 	if (_tones.empty()) {
 		_session->data().aiComposeTones().refresh();
 	}
+	if (args.startTranslate) {
+		_mode = ComposeAiMode::Translate;
+	}
+	if (const auto saved = Opal::Get(Opal::Number::OutgoingTranslateTo)) {
+		const auto id = LanguageId{ QLocale::Language(saved) };
+		if (id.known() && id != _detectedFrom) {
+			_to = id;
+		}
+	}
 	_preview->setResizeCallback([=] { refreshLayout(); });
 	_preview->setChooseCallback([=] { chooseLanguage(); });
 	_preview->setCopyCallback([=] { copyResult(); });
@@ -1684,6 +1698,7 @@ void ComposeAiContent::chooseLanguage() {
 				return;
 			}
 			weak->_to = id;
+			Opal::Set(Opal::Number::OutgoingTranslateTo, int(id.value));
 			if (const auto count = int(weak->_translateStylesData.size())) {
 				weak->_translateStyleIndex = std::clamp(styleIndex, 0, count - 1);
 			}
@@ -1826,7 +1841,7 @@ void ComposeAiContent::request() {
 	};
 	switch (_mode) {
 	case ComposeAiMode::Translate: {
-		request.translateToLang = _to.twoLetterCode();
+		request.translateToLang = Ui::TranslateLanguageCode(_to);
 		const auto style = currentTranslateStyle();
 		if (!style.isEmpty()) {
 			request.setDefaultTone(style);
@@ -1872,9 +1887,40 @@ void ComposeAiContent::request() {
 			if (MTP::IgnoreError(error)) {
 				weak->resetState(CardState::Waiting);
 				return;
+			} else if (weak->tryFreeTranslate(error)) {
+				return;
 			}
 			weak->showError(error.type());
 		});
+}
+
+// Opal: without Premium the server soon refuses AI translation, so the
+// Translate tab falls back to the free chat translation (Google).
+bool ComposeAiContent::tryFreeTranslate(const MTP::Error &error) {
+	if (_mode != ComposeAiMode::Translate
+		|| _richSource
+		|| !Opal::Enabled(Opal::Option::FreeTranslation)
+		|| error.type() == u"INPUT_TEXT_TOO_LONG"_q) {
+		return false;
+	}
+	if (!_freeTranslate) {
+		_freeTranslate = Ui::CreateTranslateProvider(_session);
+	}
+	const auto token = ++_requestToken;
+	const auto weak = QPointer<ComposeAiContent>(this);
+	_freeTranslate->request(
+		{ .text = TextWithEntities{ _original.text } },
+		_to,
+		[=](Ui::TranslateProviderResult result) {
+			if (!weak || weak->_requestToken != token) {
+				return;
+			} else if (!result.text || result.text->text.isEmpty()) {
+				weak->showError({});
+				return;
+			}
+			weak->applyResult({ .resultText = std::move(*result.text) });
+		});
+	return true;
 }
 
 void ComposeAiContent::requestRich(Api::ComposeWithAi::Request &&request) {

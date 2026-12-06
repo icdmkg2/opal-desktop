@@ -2172,7 +2172,8 @@ void SetupTools(
 		container,
 		u"Chats in another language get a Translate bar. Its menu has "
 		"Always translate this chat. Needs Translate entire chats on, in "
-		"Chat settings."_q);
+		"Chat settings. When Telegram refuses (no Premium), the text is "
+		"translated by Google Translate instead, so it goes to Google."_q);
 }
 
 void SetupUpdates(

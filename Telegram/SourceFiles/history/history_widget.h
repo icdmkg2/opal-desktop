@@ -577,7 +577,7 @@ private:
 	void initAiButton();
 	void updateAiButtonVisibility();
 	void updateAiButtonGeometry();
-	void showAiComposeBox();
+	void showAiComposeBox(bool translate = false);
 	void triggerAiApplyInPlace();
 	void initSendAsFileButton();
 	void sendTextAsFile(

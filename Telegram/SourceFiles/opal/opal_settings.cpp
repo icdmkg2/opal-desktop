@@ -108,7 +108,7 @@ const auto kOptions = std::array<OptionEntry, 62>{ {
 	{ Option::SmoothScrolling, u"smooth_scrolling"_q, true },
 } };
 
-const auto kNumbers = std::array<NumberEntry, 13>{ {
+const auto kNumbers = std::array<NumberEntry, 14>{ {
 	{ Number::AvatarRadius, u"avatar_radius"_q, 50, { 0, 50 } },
 	{ Number::StickerSize, u"sticker_size"_q, 100, { 50, 150 } },
 	{ Number::BlurRadius, u"blur_radius"_q, 6, { 1, 16 } },
@@ -122,6 +122,7 @@ const auto kNumbers = std::array<NumberEntry, 13>{ {
 	{ Number::PanelTint, u"panel_tint"_q, 40, { 20, 100 } },
 	{ Number::BubbleRadius, u"bubble_radius"_q, 18, { 0, 24 } },
 	{ Number::VideoSpeed, u"video_speed"_q, 0, { 0, 5 } },
+	{ Number::OutgoingTranslateTo, u"outgoing_translate_to"_q, 0, { 0, 9999 } },
 } };
 
 constexpr auto kVoiceSpeeds = std::array<float64, 6>{

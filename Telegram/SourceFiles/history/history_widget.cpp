@@ -5681,7 +5681,7 @@ void HistoryWidget::setupSendMenu(
 		});
 }
 
-void HistoryWidget::showAiComposeBox() {
+void HistoryWidget::showAiComposeBox(bool translate) {
 	const auto text = prepareTextForEditMsg();
 	if (text.text.isEmpty()) {
 		return;
@@ -5721,6 +5721,7 @@ void HistoryWidget::showAiComposeBox() {
 		}),
 		.send = std::move(send),
 		.setupMenu = std::move(setupMenu),
+		.startTranslate = translate,
 	});
 }
 
@@ -6358,6 +6359,14 @@ SendMenu::Details HistoryWidget::sendButtonDefaultDetails() const {
 	auto result = sendMenuDetails();
 	if (!hasSendableContent() && !_previewDrawPreview) {
 		result.effectAllowed = false;
+	}
+	if (!_editMsgId
+		&& !_field->getLastText().trimmed().isEmpty()
+		&& result.type != SendMenu::Type::Disabled) {
+		const auto that = const_cast<HistoryWidget*>(this);
+		result.translate = crl::guard(that, [=] {
+			that->showAiComposeBox(true);
+		});
 	}
 	return result;
 }

@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "lang/translate_mtproto_provider.h"
 
+#include "lang/translate_provider.h"
+
 #include "api/api_text_entities.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
@@ -103,7 +105,7 @@ public:
 				peer->input(),
 				MTP_vector<MTPint>(ids),
 				MTPVector<MTPTextWithEntities>(),
-				MTP_string(to.twoLetterCode()),
+				MTP_string(TranslateLanguageCode(to)),
 				MTPstring() // tone
 			)).done([=](const MTPmessages_TranslatedText &result) {
 				doneFromList(result.data().vresult().v);
@@ -142,7 +144,7 @@ public:
 			MTP_inputPeerEmpty(),
 			MTPVector<MTPint>(),
 			MTP_vector<MTPTextWithEntities>(text),
-			MTP_string(to.twoLetterCode()),
+			MTP_string(TranslateLanguageCode(to)),
 			MTPstring() // tone
 		)).done([=](const MTPmessages_TranslatedText &result) {
 			doneFromList(result.data().vresult().v);
