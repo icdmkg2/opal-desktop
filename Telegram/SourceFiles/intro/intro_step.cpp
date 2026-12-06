@@ -287,9 +287,16 @@ void Step::setCenteredLabels() {
 }
 
 int Step::headerHeight() const {
+	// In a short window the header (app icon, monkey) shrinks to fit
+	// instead of disappearing, down to about half its size.
 	const auto header = st::introHeaderHeight;
-	const auto enough = st::introHeight + header + 2 * st::introStepTopMin;
-	return (height() >= enough) ? header : 0;
+	const auto available = height()
+		- st::introHeight
+		- 2 * st::introStepTopMin;
+	if (available >= header) {
+		return header;
+	}
+	return (available >= header / 2) ? available : 0;
 }
 
 int Step::blockTop() const {
@@ -301,6 +308,10 @@ int Step::blockTop() const {
 void Step::updateLabelsPosition() {
 	if (_header) {
 		const auto header = headerHeight();
+		if (header > 0) {
+			const auto side = std::min(header, st::introHeaderSize);
+			_header->resize(side, side);
+		}
 		_header->moveToLeft(
 			(width() - _header->width()) / 2,
 			blockTop() + (header - _header->height()) / 2);

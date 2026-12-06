@@ -16,6 +16,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "core/file_utilities.h"
 #include "opal/opal_history.h"
+#include "opal/opal_alerts.h"
+#include "opal/opal_privacy.h"
 
 #include "opal/opal_icons.h"
 
@@ -65,25 +67,415 @@ using Option = ::Opal::Option;
 using Number = ::Opal::Number;
 
 enum class Category {
-	General,
+	Privacy,
+	Locks,
 	Appearance,
-	Chats,
-	Other,
+	Effects,
+	Interface,
+	Messages,
+	Menus,
+	Sending,
+	Media,
+	History,
+	Tools,
+	Updates,
 };
+
+struct CategoryInfo {
+	Category id = Category::Privacy;
+	QString title;
+	QString summary;
+	QString intro;
+	const style::icon *icon = nullptr;
+	QColor color;
+};
+
+struct CategoryGroup {
+	QString title;
+	std::vector<Category> list;
+};
+
+[[nodiscard]] const std::vector<CategoryInfo> &Categories() {
+	static const auto result = std::vector<CategoryInfo>{
+		{
+			Category::Privacy,
+			u"Privacy"_q,
+			u"Ghost mode, privacy screen, hotkeys"_q,
+			u"Read and type without being seen, and hide Opal the moment "
+				"someone looks at your screen."_q,
+			&st::opalCategoryIconPrivacy,
+			QColor(0x4c, 0xb8, 0x4f),
+		},
+		{
+			Category::Locks,
+			u"Locked chats"_q,
+			u"Chat code, hidden chats, Windows Hello"_q,
+			u"Keep chosen chats behind a code, or out of the list "
+				"altogether."_q,
+			&st::opalCategoryIconLocks,
+			QColor(0x5b, 0x7a, 0x9c),
+		},
+		{
+			Category::Appearance,
+			u"Appearance"_q,
+			u"App icon, colors, icon pack, font"_q,
+			u"Make Opal yours: its icon, its colors and the shapes it is "
+				"drawn with."_q,
+			&st::opalCategoryIconAppearance,
+			QColor(0xe2, 0x5f, 0xa8),
+		},
+		{
+			Category::Effects,
+			u"Glass and effects"_q,
+			u"Blur, frosted panels, aurora, snow"_q,
+			u"The frosted glass over your chats, and a little motion "
+				"behind them."_q,
+			&st::opalCategoryIconEffects,
+			QColor(0x2f, 0xb4, 0xd4),
+		},
+		{
+			Category::Interface,
+			u"Interface"_q,
+			u"Folder tabs, chat header, chat tabs"_q,
+			u"Trim the chat list and the chat header down to what you "
+				"use."_q,
+			&st::opalCategoryIconInterface,
+			QColor(0x3d, 0x8b, 0xf0),
+		},
+		{
+			Category::Messages,
+			u"Messages"_q,
+			u"Bubbles, replies, reactions, stickers"_q,
+			u"How messages look: their bubbles, the details under them and "
+				"what sits around them."_q,
+			&st::opalCategoryIconMessages,
+			QColor(0xf2, 0x9b, 0x2a),
+		},
+		{
+			Category::Menus,
+			u"Menus and field"_q,
+			u"Right-click menu, message field buttons"_q,
+			u"Choose what the right-click menu and the message field "
+				"offer."_q,
+			&st::opalCategoryIconMenus,
+			QColor(0x5d, 0x6c, 0xe8),
+		},
+		{
+			Category::Sending,
+			u"Sending"_q,
+			u"Confirmations, links, snippets, calculator"_q,
+			u"Fewer misclicks and cleaner links, plus shortcuts for what "
+				"you type often."_q,
+			&st::opalCategoryIconSending,
+			QColor(0x27, 0x9c, 0xe6),
+		},
+		{
+			Category::Media,
+			u"Media"_q,
+			u"Playback speed, downloads"_q,
+			u"How voice messages and videos start playing."_q,
+			&st::opalCategoryIconMedia,
+			QColor(0xa8, 0x5c, 0xe0),
+		},
+		{
+			Category::History,
+			u"History and alerts"_q,
+			u"Kept messages, keyword alerts, filters"_q,
+			u"Keep what others delete or edit, hear about the words that "
+				"matter and hide the ones that don't."_q,
+			&st::opalCategoryIconHistory,
+			QColor(0xe5, 0x4d, 0x5c),
+		},
+		{
+			Category::Tools,
+			u"Tools"_q,
+			u"IDs, admin shortcuts, folders, translation"_q,
+			u"Extra tools for power users, admins and multilingual "
+				"chats."_q,
+			&st::opalCategoryIconTools,
+			QColor(0x22, 0xa3, 0x93),
+		},
+		{
+			Category::Updates,
+			u"Updates and backup"_q,
+			u"Updates, export, reset"_q,
+			u"Keep Opal current and carry your preferences to another "
+				"computer."_q,
+			&st::opalCategoryIconUpdates,
+			QColor(0x86, 0x8b, 0x96),
+		},
+	};
+	return result;
+}
+
+[[nodiscard]] const std::vector<CategoryGroup> &CategoryGroups() {
+	static const auto result = std::vector<CategoryGroup>{
+		{ u"Security"_q, { Category::Privacy, Category::Locks } },
+		{
+			u"Look and feel"_q,
+			{ Category::Appearance, Category::Effects, Category::Interface },
+		},
+		{
+			u"Chats"_q,
+			{
+				Category::Messages,
+				Category::Menus,
+				Category::Sending,
+				Category::Media,
+				Category::History,
+			},
+		},
+		{ u"Opal"_q, { Category::Tools, Category::Updates } },
+	};
+	return result;
+}
+
+[[nodiscard]] const CategoryInfo &InfoFor(Category category) {
+	for (const auto &info : Categories()) {
+		if (info.id == category) {
+			return info;
+		}
+	}
+	Unexpected("Category in InfoFor.");
+}
+
+void PaintTile(
+		QPainter &p,
+		QRect rect,
+		int radius,
+		QColor color,
+		const style::icon &icon,
+		const QImage &large = QImage()) {
+	auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
+	gradient.setColorAt(0., color.lighter(118));
+	gradient.setColorAt(1., color);
+	p.setPen(Qt::NoPen);
+	p.setBrush(gradient);
+	p.drawRoundedRect(rect, radius, radius);
+	if (large.isNull()) {
+		icon.paintInCenter(p, rect, QColor(255, 255, 255));
+	} else {
+		const auto size = QSizeF(large.size()) / large.devicePixelRatio();
+		p.drawImage(
+			QRectF(
+				rect.x() + (rect.width() - size.width()) / 2.,
+				rect.y() + (rect.height() - size.height()) / 2.,
+				size.width(),
+				size.height()),
+			large);
+	}
+}
+
+constexpr auto kTileGlyphPercent = 125;
+constexpr auto kHeroGlyphPercent = 220;
+
+// A category on the main page: colored tile, name and what is inside.
+class CategoryRow final : public Ui::RippleButton {
+public:
+	CategoryRow(QWidget *parent, const CategoryInfo &info)
+	: RippleButton(parent, st::settingsButton.ripple)
+	, _info(info) {
+		resize(width(), st::opalCategoryHeight);
+		renderGlyph();
+		style::PaletteChanged() | rpl::on_next([=] {
+			renderGlyph();
+			update();
+		}, lifetime());
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = QPainter(this);
+		const auto radius = st::opalCategoryRowRadius;
+		if (isOver() || isDown()) {
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::settingsButton.textBgOver);
+			p.drawRoundedRect(rect(), radius, radius);
+		}
+		{
+			auto clip = QPainterPath();
+			clip.addRoundedRect(rect(), radius, radius);
+			p.setClipPath(clip);
+			paintRipple(p, 0, 0);
+			p.setClipping(false);
+		}
+		{
+			auto hq = PainterHighQualityEnabler(p);
+			const auto size = st::opalCategoryTileSize;
+			PaintTile(
+				p,
+				QRect(
+					st::opalCategoryTileLeft,
+					(height() - size) / 2,
+					size,
+					size),
+				st::opalCategoryTileRadius,
+				_info.color,
+				*_info.icon,
+				_glyph);
+		}
+		const auto left = st::opalCategoryTextLeft;
+		const auto available = width() - left - st::opalCategoryTextRight;
+		const auto &title = st::opalCategoryTitleFont;
+		const auto &sub = st::opalCategorySubFont;
+		p.setPen(st::windowBoldFg);
+		p.setFont(title);
+		p.drawText(
+			left,
+			st::opalCategoryTitleTop + title->ascent,
+			title->elided(_info.title, available));
+		p.setPen(st::windowSubTextFg);
+		p.setFont(sub);
+		p.drawText(
+			left,
+			st::opalCategorySubTop + sub->ascent,
+			sub->elided(_info.summary, available));
+	}
+
+private:
+	void renderGlyph() {
+		_glyph = _info.icon->instance(
+			QColor(255, 255, 255),
+			style::Scale() * kTileGlyphPercent / 100);
+	}
+
+	const CategoryInfo _info;
+	QImage _glyph;
+
+};
+
+// Top of each category page: the category's tile, larger, over a line
+// saying what the page is for.
+void AddPageHero(
+		not_null<Ui::VerticalLayout*> container,
+		const CategoryInfo &info) {
+	const auto hero = container->add(object_ptr<Ui::RpWidget>(container));
+	const auto glyph = hero->lifetime().make_state<QImage>();
+	const auto render = [=] {
+		*glyph = info.icon->instance(
+			QColor(255, 255, 255),
+			std::min(style::kScaleMax, style::Scale() * kHeroGlyphPercent / 100));
+	};
+	render();
+	style::PaletteChanged() | rpl::on_next([=] {
+		render();
+		hero->update();
+	}, hero->lifetime());
+
+	const auto flags = int(Qt::AlignHCenter | Qt::TextWordWrap);
+	const auto textRect = [=](int width) {
+		const auto textWidth = std::min(
+			st::opalHeroTextWidth,
+			width - 2 * st::opalCategoryTextRight);
+		const auto top = st::opalHeroTop
+			+ st::opalHeroTileSize
+			+ st::opalHeroTextSkip;
+		const auto bounds = QFontMetrics(st::opalHeroFont->f).boundingRect(
+			QRect(0, 0, textWidth, 4 * st::opalHeroTileSize),
+			flags,
+			info.intro);
+		return QRect(
+			(width - textWidth) / 2,
+			top,
+			textWidth,
+			bounds.height());
+	};
+	hero->widthValue(
+	) | rpl::on_next([=](int width) {
+		const auto text = textRect(width);
+		hero->resize(width, text.y() + text.height() + st::opalHeroBottom);
+	}, hero->lifetime());
+	hero->paintRequest(
+	) | rpl::on_next([=] {
+		auto p = QPainter(hero);
+		{
+			auto hq = PainterHighQualityEnabler(p);
+			const auto size = st::opalHeroTileSize;
+			PaintTile(
+				p,
+				QRect(
+					(hero->width() - size) / 2,
+					st::opalHeroTop,
+					size,
+					size),
+				st::opalHeroTileRadius,
+				info.color,
+				*info.icon,
+				*glyph);
+		}
+		p.setPen(st::windowSubTextFg);
+		p.setFont(st::opalHeroFont);
+		p.drawText(textRect(hero->width()), flags, info.intro);
+	}, hero->lifetime());
+	Ui::AddDivider(container);
+}
+
+[[nodiscard]] not_null<Ui::SettingsButton*> AddRow(
+		not_null<Ui::VerticalLayout*> container,
+		const QString &text,
+		const style::icon &icon) {
+	return AddButtonWithIcon(
+		container,
+		rpl::single(text),
+		st::settingsButton,
+		{ &icon });
+}
+
+[[nodiscard]] not_null<Ui::SettingsButton*> AddLabeledRow(
+		not_null<Ui::VerticalLayout*> container,
+		const QString &text,
+		rpl::producer<QString> label,
+		const style::icon &icon) {
+	return AddButtonWithLabel(
+		container,
+		rpl::single(text),
+		std::move(label),
+		st::settingsButton,
+		{ &icon });
+}
 
 void AddToggle(
 		not_null<Ui::VerticalLayout*> container,
 		const QString &text,
-		Option option) {
-	const auto button = AddButtonWithIcon(
-		container,
-		rpl::single(text),
-		st::settingsButtonNoIcon);
+		Option option,
+		const style::icon &icon) {
+	const auto button = AddRow(container, text, icon);
 	button->toggleOn(::Opal::EnabledValue(option));
 	button->toggledChanges(
 	) | rpl::on_next([=](bool enabled) {
 		::Opal::SetEnabled(option, enabled);
 	}, button->lifetime());
+}
+
+// Each bit of the number hides one thing; the toggle shows it.
+void AddMaskToggles(
+		not_null<Ui::VerticalLayout*> container,
+		Number number,
+		const std::vector<QString> &titles,
+		const std::vector<const style::icon*> &icons) {
+	for (auto i = 0; i != int(titles.size()); ++i) {
+		const auto bit = (1 << i);
+		const auto button = AddRow(
+			container,
+			titles[i],
+			*icons[std::min(i, int(icons.size()) - 1)]);
+		button->toggleOn(::Opal::GetValue(number) | rpl::map([=](int mask) {
+			return !(mask & bit);
+		}));
+		button->toggledChanges(
+		) | rpl::on_next([=](bool shown) {
+			const auto mask = ::Opal::Get(number);
+			::Opal::Set(number, shown ? (mask & ~bit) : (mask | bit));
+		}, button->lifetime());
+	}
+}
+
+void AddSection(
+		not_null<Ui::VerticalLayout*> container,
+		const QString &title) {
+	Ui::AddSkip(container);
+	Ui::AddSubsectionTitle(container, rpl::single(title));
 }
 
 void AddSlider(
@@ -126,6 +518,39 @@ void AddAbout(
 	Ui::AddDividerText(container, rpl::single(text));
 }
 
+void ShowListBox(
+		not_null<Window::SessionController*> controller,
+		const QString &title,
+		const QString &placeholder,
+		const QString &current,
+		Fn<void(QString)> save) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(title));
+		box->setWidth(st::boxWideWidth);
+		const auto field = box->addRow(object_ptr<Ui::InputField>(
+			box,
+			st::defaultInputField,
+			Ui::InputField::Mode::MultiLine,
+			rpl::single(placeholder),
+			current));
+		field->setMaxHeight(st::boxWideWidth);
+		box->setFocusCallback([=] {
+			field->setFocusFast();
+		});
+		box->addButton(rpl::single(u"Save"_q), [=] {
+			save(field->getLastText());
+			box->closeBox();
+		});
+		box->addButton(tr::lng_cancel(), [=] {
+			box->closeBox();
+		});
+	}));
+}
+
+[[nodiscard]] QString CountText(int count) {
+	return count ? QString::number(count) : u"None"_q;
+}
+
 [[nodiscard]] QString TabsModeText(Ui::ChatsFiltersTabsMode mode) {
 	using Mode = Ui::ChatsFiltersTabsMode;
 	switch (mode) {
@@ -147,82 +572,121 @@ void AddAbout(
 	return Mode::Default;
 }
 
-void SetupGeneral(
+void SetupPrivacy(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Ghost mode"_q));
-	AddToggle(container, u"Don't send read receipts"_q, Option::GhostReadReceipts);
-	AddToggle(container, u"Don't send typing status"_q, Option::GhostTyping);
-	AddToggle(container, u"Always appear offline"_q, Option::GhostOnline);
-	AddToggle(container, u"Don't mark stories as viewed"_q, Option::GhostStories);
-	AddToggle(container, u"Read chat when replying"_q, Option::GhostReadOnSend);
-	AddButtonWithIcon(
+	AddSection(container, u"Ghost mode"_q);
+	AddToggle(
 		container,
-		rpl::single(u"Ghost chats"_q),
-		st::settingsButtonNoIcon
+		u"Don't send read receipts"_q,
+		Option::GhostReadReceipts,
+		st::menuIconMarkRead);
+	AddToggle(
+		container,
+		u"Don't send typing status"_q,
+		Option::GhostTyping,
+		st::menuIconEdit);
+	AddToggle(
+		container,
+		u"Always appear offline"_q,
+		Option::GhostOnline,
+		st::menuIconUserHide);
+	AddToggle(
+		container,
+		u"Don't mark stories as viewed"_q,
+		Option::GhostStories,
+		st::menuIconStoriesPosted);
+	AddToggle(
+		container,
+		u"Read chat when replying"_q,
+		Option::GhostReadOnSend,
+		st::menuIconReply);
+	AddRow(
+		container,
+		u"Ghost chats"_q,
+		st::menuIconStealthLocked
 	)->setClickedCallback([=] {
 		::Opal::ShowGhostChatsBox(controller);
 	});
 	AddAbout(
 		container,
-		u"Messages you read stay unread for the sender. "
-		"Chats still look read on this device. When you reply, "
-		"the chat can be marked as read for the sender. Ghost chats "
-		"keep ghost mode in chosen chats only: right-click a chat and "
-		"choose Ghost mode in this chat."_q);
+		u"Messages you read stay unread for the sender. Ghost chats keep "
+		"ghost mode in chosen chats only: right-click a chat to add it."_q);
 
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Details"_q));
-	AddToggle(container, u"Show IDs"_q, Option::ShowIds);
-	AddToggle(container, u"Hide my phone number"_q, Option::HidePhoneNumber);
-	AddToggle(container, u"Admin shortcuts"_q, Option::AdminShortcuts);
-	AddToggle(container, u"Hide sponsored messages"_q, Option::AdBlock);
-	AddToggle(container, u"Filter zalgo text"_q, Option::FilterZalgo);
+	AddSection(container, u"Privacy screen"_q);
+	AddToggle(
+		container,
+		u"Blur when another app is focused"_q,
+		Option::PrivacyBlur,
+		st::menuIconSpoiler);
+	if (::Opal::GlobalHotkeysSupported()) {
+		using Hotkey = ::Opal::Hotkey;
+		const auto addHotkey = [&](
+				QString title,
+				Hotkey hotkey,
+				const style::icon &icon) {
+			AddLabeledRow(
+				container,
+				title,
+				::Opal::HotkeyLabelValue(hotkey),
+				icon
+			)->setClickedCallback([=] {
+				::Opal::ShowHotkeyBox(controller, hotkey);
+			});
+		};
+		addHotkey(
+			u"Show or hide Opal"_q,
+			Hotkey::ToggleWindow,
+			st::menuIconKeysLegend);
+		addHotkey(u"Panic key"_q, Hotkey::Panic, st::menuIconBlock);
+	}
+	AddToggle(
+		container,
+		u"Hide my phone number"_q,
+		Option::HidePhoneNumber,
+		st::menuIconPhone);
 	AddAbout(
 		container,
-		u"Show IDs adds user, chat and message IDs to profiles and "
-		"menus, with one-click copy. Hide my phone number masks it in "
-		"Settings and your profile, handy for screenshots. Admin "
-		"shortcuts adds Permissions, Administrators, Members and "
-		"Recent actions to the three-dot menu of chats you manage. "
-		"Filter zalgo text trims the stacked accent marks some "
-		"people use to make text spill over messages."_q);
+		u"For streams and screen sharing. Both keys work from any app; "
+		"the panic key hides every window and locks Opal if you set a "
+		"local passcode."_q);
 	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Hidden and locked chats"_q));
-	const auto codeButton = AddButtonWithLabel(
+}
+
+void SetupLocks(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Chat code"_q);
+	AddLabeledRow(
 		container,
-		rpl::single(u"Chat code"_q),
+		u"Chat code"_q,
 		rpl::single(rpl::empty) | rpl::then(
 			::Opal::ChatLockChanges()
 		) | rpl::map([] {
 			return ::Opal::HasChatCode() ? u"Set"_q : u"Not set"_q;
 		}),
-		st::settingsButtonNoIcon);
-	codeButton->setClickedCallback([=] {
+		st::menuIconLock
+	)->setClickedCallback([=] {
 		::Opal::ShowSetChatCodeBox(controller);
 	});
-	AddButtonWithIcon(
+	AddRow(
 		container,
-		rpl::single(u"Hidden chats"_q),
-		st::settingsButtonNoIcon
+		u"Hidden chats"_q,
+		st::menuIconArchive
 	)->setClickedCallback([=] {
 		::Opal::ShowHiddenChatsBox(controller);
 	});
-	AddAbout(
-		container,
-		u"Right-click a chat to hide it from the list or lock it. Both ask "
-		"for the chat code to open. Notifications still arrive."_q);
 	AddToggle(
 		container,
 		u"Unlock with Windows Hello"_q,
-		Option::ChatLockHello);
+		Option::ChatLockHello,
+		st::menuIconWinHello);
 	AddAbout(
 		container,
-		u"Opens locked and hidden chats with your fingerprint, face or "
-		"Windows PIN. The chat code still works. For Opal itself, set a "
-		"local passcode in Privacy and Security and turn on Windows "
-		"Hello there."_q);
+		u"Right-click a chat to hide it or lock it; both ask for the chat "
+		"code to open. Notifications still arrive. To lock Opal itself, "
+		"set a local passcode in Privacy and Security."_q);
+	Ui::AddSkip(container);
 }
 
 void AddAppIconPicker(not_null<Ui::VerticalLayout*> container) {
@@ -232,7 +696,13 @@ void AddAppIconPicker(not_null<Ui::VerticalLayout*> container) {
 	const auto skip = st::opalIconPickerSkip;
 	const auto labelSkip = st::opalIconPickerLabelSkip;
 	const auto &font = st::defaultFlatLabel.style.font;
-	const auto cell = QSize(size + skip, size + labelSkip + font->height + skip);
+	// The selection ring sits outside the icon with a small gap.
+	const auto gap = st::opalIconPickerRing;
+	const auto stroke = std::max(st::lineWidth * 2, 2);
+	const auto halo = gap + stroke;
+	const auto cell = QSize(
+		size + skip,
+		halo + size + labelSkip + font->height + skip);
 	const auto ratio = style::DevicePixelRatio();
 
 	auto images = std::vector<QImage>();
@@ -260,7 +730,7 @@ void AddAppIconPicker(not_null<Ui::VerticalLayout*> container) {
 		const auto left = std::max((width - used) / 2, 0);
 		return QRect(
 			left + (index % columns) * cell.width(),
-			(index / columns) * cell.height() + st::opalIconPickerRing,
+			(index / columns) * cell.height() + halo,
 			size,
 			size);
 	};
@@ -281,12 +751,13 @@ void AddAppIconPicker(not_null<Ui::VerticalLayout*> container) {
 			p.drawImage(r, images[i]);
 			const auto active = (i == chosen);
 			if (active) {
-				const auto ring = st::opalIconPickerRing;
+				// Concentric with the icon's own corners.
+				const auto grow = gap + stroke / 2.;
 				const auto outer = QRectF(r).marginsAdded(
-					{ ring * 1., ring * 1., ring * 1., ring * 1. });
-				const auto radius = size * 116. / 512. + ring;
+					{ grow, grow, grow, grow });
+				const auto radius = size * 116. / 512. + grow;
 				p.setBrush(Qt::NoBrush);
-				p.setPen(QPen(st::activeButtonBg, ring / 1.5));
+				p.setPen(QPen(st::activeButtonBg, stroke));
 				p.drawRoundedRect(outer, radius, radius);
 			}
 			p.setPen(active ? st::windowActiveTextFg : st::windowSubTextFg);
@@ -439,11 +910,12 @@ void AddAccentPresets(not_null<Ui::VerticalLayout*> container) {
 void AddColorRow(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller,
-		::Opal::ColorSlot slot) {
-	const auto button = AddButtonWithIcon(
+		::Opal::ColorSlot slot,
+		const style::icon &icon) {
+	const auto button = AddRow(
 		container,
-		rpl::single(::Opal::ColorSlotTitle(slot)),
-		st::settingsButtonNoIcon);
+		::Opal::ColorSlotTitle(slot),
+		icon);
 	const auto size = 22;
 	const auto swatch = Ui::CreateChild<Ui::RpWidget>(button.get());
 	swatch->resize(size, size);
@@ -451,7 +923,7 @@ void AddColorRow(
 	button->sizeValue(
 	) | rpl::on_next([=](QSize outer) {
 		swatch->move(
-			outer.width() - st::settingsButtonNoIcon.padding.right() - size,
+			outer.width() - st::settingsButton.padding.right() - size,
 			(outer.height() - size) / 2);
 	}, swatch->lifetime());
 	swatch->paintRequest(
@@ -494,7 +966,8 @@ void AddFontButton(
 		container,
 		tr::lng_settings_font_family(),
 		std::move(label),
-		st::settingsButtonNoIcon);
+		st::settingsButton,
+		{ &st::menuIconFont });
 	const auto themeLifetime = container->lifetime().make_state<
 		rpl::lifetime
 	>();
@@ -591,22 +1064,23 @@ void AddThemeFileButtons(
 void SetupColors(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Colors"_q));
+	AddSection(container, u"Colors"_q);
 	AddAccentPresets(container);
 	using Slot = ::Opal::ColorSlot;
-	for (const auto slot : {
-			Slot::Accent,
-			Slot::OutBubble,
-			Slot::InBubble,
-			Slot::ChatList,
-			Slot::Glass }) {
-		AddColorRow(container, controller, slot);
-	}
+	AddColorRow(container, controller, Slot::Accent, st::menuIconPalette);
+	AddColorRow(container, controller, Slot::OutBubble, st::menuIconSend);
+	AddColorRow(container, controller, Slot::InBubble, st::menuIconReply);
+	AddColorRow(container, controller, Slot::ChatList, st::menuIconChats);
+	AddColorRow(
+		container,
+		controller,
+		Slot::Glass,
+		st::menuIconTransparent);
 	const auto reset = AddButtonWithIcon(
 		container,
 		rpl::single(u"Reset colors"_q),
-		st::settingsAttentionButton);
+		st::settingsAttentionButtonWithIcon,
+		{ &st::menuIconRestoreAttention });
 	reset->setClickedCallback([=] {
 		::Opal::ResetCustomColors();
 	});
@@ -615,7 +1089,11 @@ void SetupColors(
 		u"Day and night mode keep their own colors: switch modes to set "
 		"the other one. Text on bubbles and the chat list turns light or "
 		"dark to stay readable."_q);
+
+	AddSection(container, u"Themes"_q);
 	AddThemeFileButtons(container, controller);
+	Ui::AddSkip(container);
+	Ui::AddDivider(container);
 }
 
 // One rounded card of icon packs, styled like a mobile settings list:
@@ -1023,100 +1501,30 @@ void IconPacksBox(
 void SetupAppearance(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"App icon"_q));
+	AddSection(container, u"App icon"_q);
 	AddAppIconPicker(container);
 	AddAbout(
 		container,
-		u"Changes the icon in the taskbar, the tray and notifications."_q);
+		u"Used in the taskbar, the tray and notifications."_q);
 
 	SetupColors(container, controller);
 
-	Ui::AddSkip(container);
-	const auto pack = AddButtonWithLabel(
+	AddSection(container, u"Shapes and type"_q);
+	AddLabeledRow(
 		container,
-		rpl::single(u"Icon pack"_q),
+		u"Icon pack"_q,
 		::Opal::GetValue(Number::IconPack) | rpl::map(::Opal::IconPackTitle),
-		st::settingsButtonNoIcon);
-	pack->setClickedCallback([=] {
+		st::menuIconEmojiObjects
+	)->setClickedCallback([=] {
 		controller->show(Box(IconPacksBox, controller));
 	});
-	AddAbout(
-		container,
-		u"Changes the icons in menus and settings. Remix Icon (Apache "
-		"2.0); Solar icons by 480 Design (CC BY 4.0)."_q);
-
-	Ui::AddSkip(container);
-	AddSlider(container, u"Avatar corners"_q, Number::AvatarRadius, 5, [](
-			int value) {
-		return QString::number(value * 2) + '%';
-	});
-	AddAbout(
-		container,
-		u"100% keeps avatars round, 0% makes them square."_q);
-
-	Ui::AddSkip(container);
-	AddToggle(container, u"Animated aurora"_q, Option::AnimatedAurora);
-	AddSlider(container, u"Bubble corners"_q, Number::BubbleRadius, 1, [](
-			int value) {
-		return QString::number(value) + u"px"_q;
-	});
 	AddFontButton(container, controller);
-	AddAbout(
-		container,
-		u"Animated aurora drifts soft lights over the chat wallpaper "
-		"while the window is active. "
-		"Bubble corners go from square (0px) to pill-like (24px); "
-		"18px is Telegram's own. Changing the font restarts Opal."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Folder tabs"_q));
-	const auto mode = container->lifetime().make_state<
-		rpl::variable<Ui::ChatsFiltersTabsMode>>(
-			Core::App().settings().chatFiltersTabsMode());
-	const auto style = AddButtonWithLabel(
-		container,
-		rpl::single(u"Tab style"_q),
-		mode->value() | rpl::map(TabsModeText),
-		st::settingsButtonNoIcon);
-	style->setClickedCallback([=] {
-		const auto next = NextTabsMode(mode->current());
-		*mode = next;
-		Core::App().settings().setChatFiltersTabsMode(next);
-		Core::App().saveSettingsDelayed();
-	});
-	AddToggle(container, u"Hide \"All chats\" tab"_q, Option::HideAllChatsTab);
-	AddToggle(container, u"Hide unread counters"_q, Option::HideTabCounters);
-	AddToggle(container, u"Hide stories"_q, Option::HideStories);
-	AddAbout(container, u"Click Tab style to switch between styles."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Chat header"_q));
-	AddToggle(container, u"Hide status line"_q, Option::HideHeaderStatus);
-	AddToggle(container, u"Center title"_q, Option::CenterTitle);
-	AddAbout(
-		container,
-		u"Hide status line removes \"online\", \"typing\" and member "
-		"counts under the chat name."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Settings"_q));
 	AddToggle(
 		container,
-		u"Hide Premium, Stars and Gifts"_q,
-		Option::HidePremiumButtons);
-	AddAbout(
-		container,
-		u"Removes the Telegram Premium section from Settings."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Seasonal"_q));
-	AddToggle(container, u"Falling snow"_q, Option::SnowEffect);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Night mode"_q));
-	AddToggle(container, u"Pure black (AMOLED)"_q, Option::AmoledBlack);
-	Opal::EnabledValue(
+		u"Pure black night mode"_q,
+		Option::AmoledBlack,
+		st::menuIconNightMode);
+	::Opal::EnabledValue(
 		Option::AmoledBlack
 	) | rpl::skip(1) | rpl::on_next([](bool) {
 		if (Window::Theme::IsNightMode()) {
@@ -1124,324 +1532,236 @@ void SetupAppearance(
 			Window::Theme::KeepApplied();
 		}
 	}, container->lifetime());
-
 	Ui::AddSkip(container);
-	AddToggle(container, u"Glass effect"_q, Option::GlassEnabled);
-	Ui::AddSkip(container);
-	AddSlider(container, u"Glass blur"_q, Number::BlurRadius, 1, [](
+	AddSlider(container, u"Avatar corners"_q, Number::AvatarRadius, 5, [](
 			int value) {
+		return QString::number(value * 2) + '%';
+	});
+	AddAbout(
+		container,
+		u"Icon packs change the icons in menus and settings: Remix Icon "
+		"(Apache 2.0), Solar by 480 Design (CC BY 4.0). Changing the font "
+		"restarts Opal. Avatars go from round (100%) to square (0%)."_q);
+}
+
+void SetupEffects(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Glass"_q);
+	AddToggle(
+		container,
+		u"Glass bars"_q,
+		Option::GlassEnabled,
+		st::menuIconTransparent);
+	Ui::AddSkip(container);
+	AddSlider(container, u"Blur"_q, Number::BlurRadius, 1, [](int value) {
 		return QString::number(value);
 	});
-	AddSlider(container, u"Glass tint"_q, Number::GlassTint, 5, [](
-			int value) {
+	AddSlider(container, u"Tint"_q, Number::GlassTint, 5, [](int value) {
 		return QString::number(value) + '%';
 	});
 	AddAbout(
 		container,
-		u"Controls the frosted glass behind the chat header, "
-		"pinned bar and message field."_q);
+		u"The frosted pills of the chat header, pinned bar and message "
+		"field."_q);
 
+	AddSection(container, u"Frosted panels"_q);
+	AddToggle(
+		container,
+		u"Frosted chat list"_q,
+		Option::GlassPanels,
+		st::menuIconChats);
 	Ui::AddSkip(container);
-	AddToggle(container, u"Frosted chat list"_q, Option::GlassPanels);
 	AddSlider(container, u"Panel tint"_q, Number::PanelTint, 5, [](
 			int value) {
 		return QString::number(value) + '%';
 	});
 	AddAbout(
 		container,
-		u"Shows the wallpaper blurred behind the chat list and the "
-		"folder rail. Lower tint lets more of it through."_q);
+		u"Shows the wallpaper blurred behind the chat list, the folder "
+		"rail, menus and boxes. Less tint lets more of it through."_q);
+
+	AddSection(container, u"Motion"_q);
+	AddToggle(
+		container,
+		u"Smooth scrolling"_q,
+		Option::SmoothScrolling,
+		st::menuIconDownload);
+	AddToggle(
+		container,
+		u"Animated aurora"_q,
+		Option::AnimatedAurora,
+		st::menuIconPalette);
+	AddToggle(
+		container,
+		u"Falling snow"_q,
+		Option::SnowEffect,
+		st::menuIconEmoji);
+	AddAbout(
+		container,
+		u"Smooth scrolling makes each mouse wheel step glide instead of "
+		"jumping; touchpads are not affected. The aurora drifts soft "
+		"light over the wallpaper while the window is active."_q);
 }
 
-void AddMaskToggles(
-		not_null<Ui::VerticalLayout*> container,
-		Number number,
-		const std::vector<QString> &titles) {
-	for (auto i = 0; i != int(titles.size()); ++i) {
-		const auto bit = (1 << i);
-		const auto button = AddButtonWithIcon(
-			container,
-			rpl::single(titles[i]),
-			st::settingsButtonNoIcon);
-		button->toggleOn(::Opal::GetValue(number) | rpl::map([=](int mask) {
-			return !(mask & bit);
-		}));
-		button->toggledChanges(
-		) | rpl::on_next([=](bool shown) {
-			const auto mask = ::Opal::Get(number);
-			::Opal::Set(number, shown ? (mask & ~bit) : (mask | bit));
-		}, button->lifetime());
-	}
-}
-
-void SetupChats(
+void SetupInterface(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Message history"_q));
-	AddToggle(container, u"Keep deleted messages"_q, Option::KeepDeleted);
-	AddToggle(container, u"Keep edit history"_q, Option::KeepEditHistory);
-	AddButtonWithIcon(
+	AddSection(container, u"Folder tabs"_q);
+	const auto mode = container->lifetime().make_state<
+		rpl::variable<Ui::ChatsFiltersTabsMode>>(
+			Core::App().settings().chatFiltersTabsMode());
+	AddLabeledRow(
 		container,
-		rpl::single(u"Search kept messages"_q),
-		st::settingsButtonNoIcon
+		u"Tab style"_q,
+		mode->value() | rpl::map(TabsModeText),
+		st::menuIconAddToFolder
 	)->setClickedCallback([=] {
-		::Opal::ShowKeptSearchBox(controller);
+		const auto next = NextTabsMode(mode->current());
+		*mode = next;
+		Core::App().settings().setChatFiltersTabsMode(next);
+		Core::App().saveSettingsDelayed();
 	});
+	AddToggle(
+		container,
+		u"Hide \"All chats\" tab"_q,
+		Option::HideAllChatsTab,
+		st::menuIconShowAll);
+	AddToggle(
+		container,
+		u"Hide unread counters"_q,
+		Option::HideTabCounters,
+		st::menuIconMarkUnread);
+	AddToggle(
+		container,
+		u"Hide stories"_q,
+		Option::HideStories,
+		st::menuIconStoriesArchived);
+	AddAbout(container, u"Click Tab style to cycle through the styles."_q);
+
+	AddSection(container, u"Chat header"_q);
+	AddToggle(
+		container,
+		u"Hide status line"_q,
+		Option::HideHeaderStatus,
+		st::menuIconInfo);
+	AddToggle(
+		container,
+		u"Center title"_q,
+		Option::CenterTitle,
+		st::menuIconCustomize);
+	AddToggle(
+		container,
+		u"Chat tabs"_q,
+		Option::ChatTabs,
+		st::menuIconNewWindow);
 	AddAbout(
 		container,
-		u"Messages deleted by others stay in the chat, marked as "
-		"\"deleted\". Right-click an edited message to see its edit "
-		"history. Search kept messages finds text in both, across all "
-		"chats. They are kept until you restart Opal."_q);
+		u"The status line is the \"online\", \"typing\" or member count "
+		"under the name. Chat tabs keep chats you open in a strip over "
+		"the messages; middle-click closes one."_q);
 
+	AddSection(container, u"Settings"_q);
+	AddToggle(
+		container,
+		u"Hide Premium, Stars and Gifts"_q,
+		Option::HidePremiumButtons,
+		st::menuIconPremium);
+	AddAbout(
+		container,
+		u"Removes the Telegram Premium section from Settings."_q);
+}
+
+void SetupMessages(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Bubbles"_q);
+	AddToggle(
+		container,
+		u"Remove bubble tails"_q,
+		Option::RemoveMessageTail,
+		st::menuIconChatBubble);
+	AddToggle(
+		container,
+		u"Wide channel posts"_q,
+		Option::WidePosts,
+		st::menuIconEnlarge);
 	Ui::AddSkip(container);
-	AddSlider(container, u"Sticker size"_q, Number::StickerSize, 10, [](
+	AddSlider(container, u"Bubble corners"_q, Number::BubbleRadius, 1, [](
 			int value) {
-		return QString::number(value) + '%';
+		return QString::number(value) + u"px"_q;
 	});
 	AddAbout(
 		container,
-		u"Reopen a chat to see the new size."_q);
+		u"Corners go from square (0px) to pill-like (24px); 18px is "
+		"Telegram's own."_q);
 
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Media"_q));
-	const auto speedTitle = [](int index) {
-		return index
-			? (QString::number(::Opal::VoiceSpeedValue(index)) + 'x')
-			: u"Last used"_q;
-	};
-	const auto speed = AddButtonWithLabel(
-		container,
-		rpl::single(u"Voice message speed"_q),
-		::Opal::GetValue(Number::VoiceSpeed) | rpl::map(speedTitle),
-		st::settingsButtonNoIcon);
-	speed->setClickedCallback([=] {
-		::Opal::Set(
-			Number::VoiceSpeed,
-			(::Opal::Get(Number::VoiceSpeed) + 1)
-				% ::Opal::VoiceSpeedsCount());
-	});
-	const auto video = AddButtonWithLabel(
-		container,
-		rpl::single(u"Video speed"_q),
-		::Opal::GetValue(Number::VideoSpeed) | rpl::map(speedTitle),
-		st::settingsButtonNoIcon);
-	video->setClickedCallback([=] {
-		::Opal::Set(
-			Number::VideoSpeed,
-			(::Opal::Get(Number::VideoSpeed) + 1)
-				% ::Opal::VoiceSpeedsCount());
-	});
-	AddAbout(
-		container,
-		u"Click to cycle the speed voice and round video messages, and "
-		"videos in the media viewer, start "
-		"at. Right-click a sticker to save it as PNG; open a chat's "
-		"three-dot menu to download all its media."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Ask before sending"_q));
-	AddToggle(container, u"Stickers"_q, Option::ConfirmStickers);
-	AddToggle(container, u"GIFs"_q, Option::ConfirmGifs);
-	AddToggle(container, u"Voice messages"_q, Option::ConfirmVoice);
-	AddAbout(
-		container,
-		u"Shows a confirmation before the chosen kind of message is sent, "
-		"so a misclick doesn't send it. Cancelling a voice message "
-		"discards the recording."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Word filter"_q));
-	AddToggle(container, u"Hide messages with words"_q, Option::FilterWordsEnabled);
-	const auto wordsCount = [](const QStringList &words) {
-		return words.isEmpty()
-			? u"None"_q
-			: QString::number(words.size());
-	};
-	const auto words = AddButtonWithLabel(
-		container,
-		rpl::single(u"Filtered words"_q),
-		::Opal::FilterWordsValue() | rpl::map(wordsCount),
-		st::settingsButtonNoIcon);
-	words->setClickedCallback([=] {
-		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-			box->setTitle(rpl::single(u"Filtered words"_q));
-			box->setWidth(st::boxWideWidth);
-			const auto field = box->addRow(object_ptr<Ui::InputField>(
-				box,
-				st::defaultInputField,
-				Ui::InputField::Mode::MultiLine,
-				rpl::single(u"One word or phrase per line"_q),
-				::Opal::FilterWords().join('\n')));
-			field->setMaxHeight(st::boxWideWidth);
-			box->setFocusCallback([=] {
-				field->setFocusFast();
-			});
-			box->addButton(rpl::single(u"Save"_q), [=] {
-				::Opal::SetFilterWords(field->getLastText().split('\n'));
-				box->closeBox();
-			});
-			box->addButton(tr::lng_cancel(), [=] {
-				box->closeBox();
-			});
-		}));
-	});
-	AddAbout(
-		container,
-		u"Messages from others that contain one of the words are hidden "
-		"behind a spoiler; click to read. Matching ignores case. Reopen "
-		"a chat to apply changes."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Navigation"_q));
-	AddToggle(container, u"Chat tabs"_q, Option::ChatTabs);
-	AddButtonWithIcon(
-		container,
-		rpl::single(u"Folder presets"_q),
-		st::settingsButtonNoIcon
-	)->setClickedCallback([=] {
-		::Opal::ShowFolderPresetsBox(controller);
-	});
-	AddButtonWithIcon(
-		container,
-		rpl::single(u"Smart folders"_q),
-		st::settingsButtonNoIcon
-	)->setClickedCallback([=] {
-		::Opal::ShowSmartFoldersBox(controller);
-	});
-	AddAbout(
-		container,
-		u"Chats you open get a tab over the messages; middle-click or the "
-		"cross closes one. Press Ctrl+K anywhere to search chats and "
-		"actions. Smart folders gather unread mentions, chats waiting "
-		"for your reply, bots and unread chats."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Links"_q));
-	AddToggle(container, u"Strip tracking from links"_q, Option::StripTracking);
-	AddToggle(container, u"Send without link previews"_q, Option::NoLinkPreviews);
-	AddAbout(
-		container,
-		u"Links you send lose utm_ tags, fbclid, gclid and similar "
-		"tracking parameters. Previews you add by hand are still sent."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Scheduling"_q));
+	AddSection(container, u"Details"_q);
 	AddToggle(
 		container,
-		u"Repeat scheduled messages without Premium"_q,
-		Option::FreeRepeat);
-	AddButtonWithIcon(
-		container,
-		rpl::single(u"Recurring messages"_q),
-		st::settingsButtonNoIcon
-	)->setClickedCallback([=] {
-		::Opal::ShowRecurringBox(controller);
-	});
-	AddAbout(
-		container,
-		u"Schedule a text message and pick Repeat, for example every "
-		"week. Opal keeps the next copies scheduled on Telegram's "
-		"servers, so they are sent on time even while Opal is closed, as "
-		"long as you open it now and then."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Translation"_q));
+		u"Show seconds in time"_q,
+		Option::ShowSeconds,
+		st::menuIconTimer);
 	AddToggle(
 		container,
-		u"Translate chats without Premium"_q,
-		Option::FreeTranslation);
-	AddAbout(
-		container,
-		u"Chats in another language get a Translate bar at the top: one "
-		"click shows every message in your language. From the bar's menu, "
-		"Always translate this chat translates it each time it opens. "
-		"Turn on Translate entire chats in Settings, Chat settings, "
-		"Translate messages."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Text snippets"_q));
-	AddToggle(container, u"Expand snippets"_q, Option::Snippets);
-	const auto snippetsCount = [] {
-		const auto count = int(::Opal::Snippets().size());
-		return count ? QString::number(count) : u"None"_q;
-	};
-	const auto snippets = AddButtonWithLabel(
-		container,
-		rpl::single(u"Edit snippets"_q),
-		rpl::single(rpl::empty) | rpl::then(
-			::Opal::SnippetsChanged()
-		) | rpl::map(snippetsCount),
-		st::settingsButtonNoIcon);
-	snippets->setClickedCallback([=] {
-		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-			box->setTitle(rpl::single(u"Text snippets"_q));
-			box->setWidth(st::boxWideWidth);
-			const auto field = box->addRow(object_ptr<Ui::InputField>(
-				box,
-				st::defaultInputField,
-				Ui::InputField::Mode::MultiLine,
-				rpl::single(u"addr = 221B Baker Street"_q),
-				::Opal::SnippetsToText()));
-			field->setMaxHeight(st::boxWideWidth);
-			box->setFocusCallback([=] {
-				field->setFocusFast();
-			});
-			box->addButton(rpl::single(u"Save"_q), [=] {
-				::Opal::SetSnippetsFromText(field->getLastText());
-				box->closeBox();
-			});
-			box->addButton(tr::lng_cancel(), [=] {
-				box->closeBox();
-			});
-		}));
-	});
-	AddAbout(
-		container,
-		u"One snippet per line as key = text; write \\n for a line "
-		"break. Type ;key and a space in any chat to paste the text."_q);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Stickers"_q));
-	AddToggle(container, u"Hide sticker time"_q, Option::HideStickerTime);
+		u"Show full numbers"_q,
+		Option::FullNumbers,
+		st::menuIconStats);
 	AddToggle(
 		container,
-		u"Unlimited recent stickers"_q,
-		Option::UnlimitedRecentStickers);
+		u"Show forwards count"_q,
+		Option::ShowForwardsCount,
+		st::menuIconForward);
+	AddToggle(
+		container,
+		u"Hide \"edited\" label"_q,
+		Option::HideEditedMark,
+		st::menuIconEdit);
+	AddToggle(
+		container,
+		u"Pencil instead of \"edited\""_q,
+		Option::EditedIcon,
+		st::menuIconDraw);
+	AddToggle(
+		container,
+		u"Hide share button"_q,
+		Option::HideShareButton,
+		st::menuIconShareOff);
+	AddToggle(
+		container,
+		u"Show spoilers"_q,
+		Option::DisableSpoilers,
+		st::menuIconSpoiler);
 	AddAbout(
 		container,
-		u"Hide sticker time removes the time badge under stickers. "
-		"Unlimited recent stickers shows every recent sticker the "
-		"server keeps instead of the last 20."_q);
+		u"Full numbers shows 12,345 views instead of 12.3K. Show spoilers "
+		"reveals hidden text and media right away."_q);
 
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Messages"_q));
-	AddToggle(container, u"Show seconds in time"_q, Option::ShowSeconds);
-	AddToggle(container, u"Show full numbers"_q, Option::FullNumbers);
-	AddToggle(container, u"Hide share button"_q, Option::HideShareButton);
-	AddToggle(container, u"Hide reactions"_q, Option::HideReactions);
-	AddToggle(container, u"Hide \"edited\" label"_q, Option::HideEditedMark);
-	AddToggle(container, u"Pencil instead of \"edited\""_q, Option::EditedIcon);
-	AddToggle(container, u"Wide channel posts"_q, Option::WidePosts);
-	AddToggle(container, u"Show forwards count"_q, Option::ShowForwardsCount);
-	AddToggle(container, u"Remove bubble tails"_q, Option::RemoveMessageTail);
-	AddToggle(container, u"Show spoilers"_q, Option::DisableSpoilers);
-	AddAbout(
+	AddSection(container, u"Replies"_q);
+	AddToggle(
 		container,
-		u"Full numbers shows 12,345 views instead of 12.3K. "
-		"The share button is the round arrow next to channel posts. "
-		"Show spoilers reveals hidden text and media right away. "
-		"Reopen a chat to apply these."_q);
-
+		u"Colored replies"_q,
+		Option::ReplyColors,
+		st::menuIconChangeColors);
+	AddToggle(
+		container,
+		u"Emoji in replies"_q,
+		Option::ReplyEmoji,
+		st::menuIconEmoji);
+	AddToggle(
+		container,
+		u"Reply background"_q,
+		Option::ReplyBackground,
+		st::menuIconReply);
 	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Replies"_q));
-	AddToggle(container, u"Colored replies"_q, Option::ReplyColors);
-	AddToggle(container, u"Emoji in replies"_q, Option::ReplyEmoji);
-	AddToggle(container, u"Reply background"_q, Option::ReplyBackground);
+	Ui::AddDivider(container);
 
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Reactions"_q));
+	AddSection(container, u"Reactions"_q);
+	AddToggle(
+		container,
+		u"Hide all reactions"_q,
+		Option::HideReactions,
+		st::menuIconReactions);
 	AddMaskToggles(
 		container,
 		Number::HiddenReactionsIn,
@@ -1449,36 +1769,70 @@ void SetupChats(
 			u"In private chats"_q,
 			u"In groups"_q,
 			u"In channels"_q,
-		});
+		},
+		{ &st::menuIconProfile, &st::menuIconGroups, &st::menuIconChannel });
 	AddAbout(
 		container,
-		u"Turn off where you don't want to see reactions under "
-		"messages. Reopen a chat to apply."_q);
+		u"Turn a chat type off to stop showing reactions under its "
+		"messages."_q);
 
+	AddSection(container, u"Stickers"_q);
+	AddToggle(
+		container,
+		u"Hide sticker time"_q,
+		Option::HideStickerTime,
+		st::menuIconStickers);
+	AddToggle(
+		container,
+		u"Unlimited recent stickers"_q,
+		Option::UnlimitedRecentStickers,
+		st::menuIconFave);
 	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Message menu"_q));
+	AddSlider(container, u"Sticker size"_q, Number::StickerSize, 10, [](
+			int value) {
+		return QString::number(value) + '%';
+	});
+	AddAbout(
+		container,
+		u"Unlimited recent stickers shows every recent sticker the server "
+		"keeps, not just 20."_q);
+}
+
+void SetupMenus(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Right-click menu"_q);
 	AddMaskToggles(
 		container,
 		Number::HiddenMenuItems,
-		::Opal::HideableMenuItemTitles());
-	AddAbout(
-		container,
-		u"Turn off items you never use to keep the right-click menu "
-		"short. Message details and Copy Message ID appear when "
-		"Show IDs is on."_q);
-	Ui::AddSkip(container);
+		::Opal::HideableMenuItemTitles(),
+		{
+			&st::menuIconReply,
+			&st::menuIconCopy,
+			&st::menuIconForward,
+			&st::menuIconPin,
+			&st::menuIconSelect,
+			&st::menuIconReport,
+			&st::menuIconTranslate,
+			&st::menuIconLink,
+			&st::menuIconDelete,
+		});
 	AddToggle(
 		container,
 		u"Save to Saved Messages"_q,
-		Option::ShowSaveMessage);
-	AddToggle(container, u"Repeat"_q, Option::ShowRepeatMessage);
+		Option::ShowSaveMessage,
+		st::menuIconSavedMessages);
+	AddToggle(
+		container,
+		u"Repeat"_q,
+		Option::ShowRepeatMessage,
+		st::menuIconReschedule);
 	AddAbout(
 		container,
-		u"Extra menu items: save a message to Saved Messages in one "
-		"click, or send it again in the same chat."_q);
+		u"Turn off what you never use. Save and Repeat are Opal's own: "
+		"one click to Saved Messages, or the same message sent again."_q);
 
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Message field"_q));
+	AddSection(container, u"Message field"_q);
 	AddMaskToggles(
 		container,
 		Number::HiddenComposeButtons,
@@ -1488,60 +1842,366 @@ void SetupChats(
 			u"Silent broadcast button"_q,
 			u"Suggest post button"_q,
 			u"Send as button"_q,
+		},
+		{
+			&st::menuIconGiftPremium,
+			&st::menuIconBotCommands,
+			&st::menuIconSilent,
+			&st::menuIconArticle,
+			&st::menuIconProfile,
 		});
 	AddToggle(
 		container,
 		u"Add comma after mention"_q,
-		Option::AddCommaAfterMention);
-
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Inline results"_q));
-	AddToggle(container, u"Show inline results"_q, Option::InlineResults);
-	AddToggle(container, u"Calculator"_q, Option::InlineCalculator);
-	AddToggle(container, u"Unit converter"_q, Option::InlineUnits);
-	AddToggle(container, u"Currency converter"_q, Option::InlineCurrency);
+		Option::AddCommaAfterMention,
+		st::menuIconUsername);
 	AddAbout(
 		container,
-		u"Type 12*(3+4), 5 km, 70 f to c or 100 usd to eur in the "
-		"message field and the answer shows above it. Click it to put "
-		"it in the field. Currency rates come from open.er-api.com and "
-		"refresh every 6 hours; only the request for rates is sent."_q);
-	AddAbout(
-		container,
-		u"Turn off buttons you don't want next to the message field. "
-		"Reopen a chat to apply."_q);
+		u"Hidden buttons disappear next to the message field. Reopen a "
+		"chat to apply."_q);
 }
 
-void SetupOther(
+void SetupSending(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Updates"_q));
+	AddSection(container, u"Ask before sending"_q);
+	AddToggle(
+		container,
+		u"Stickers"_q,
+		Option::ConfirmStickers,
+		st::menuIconStickers);
+	AddToggle(container, u"GIFs"_q, Option::ConfirmGifs, st::menuIconGif);
+	AddToggle(
+		container,
+		u"Voice messages"_q,
+		Option::ConfirmVoice,
+		st::menuIconSoundOn);
+	AddAbout(
+		container,
+		u"A misclick no longer sends. Cancelling a voice message discards "
+		"the recording."_q);
+
+	AddSection(container, u"Links"_q);
+	AddToggle(
+		container,
+		u"Strip tracking from links"_q,
+		Option::StripTracking,
+		st::menuIconLinks);
+	AddToggle(
+		container,
+		u"Send without link previews"_q,
+		Option::NoLinkPreviews,
+		st::menuIconCaptionHide);
+	AddAbout(
+		container,
+		u"Removes utm_ tags, fbclid, gclid and the like. Previews you add "
+		"by hand are still sent."_q);
+
+	AddSection(container, u"Text snippets"_q);
+	AddToggle(
+		container,
+		u"Expand snippets"_q,
+		Option::Snippets,
+		st::menuIconShortcut);
+	AddLabeledRow(
+		container,
+		u"Edit snippets"_q,
+		rpl::single(rpl::empty) | rpl::then(
+			::Opal::SnippetsChanged()
+		) | rpl::map([] {
+			return CountText(int(::Opal::Snippets().size()));
+		}),
+		st::menuIconEdit
+	)->setClickedCallback([=] {
+		ShowListBox(
+			controller,
+			u"Text snippets"_q,
+			u"addr = 221B Baker Street"_q,
+			::Opal::SnippetsToText(),
+			[](QString text) { ::Opal::SetSnippetsFromText(text); });
+	});
+	AddAbout(
+		container,
+		u"One per line as key = text, with \\n for a line break. Type ;key "
+		"and a space in any chat to paste it."_q);
+
+	AddSection(container, u"Inline results"_q);
+	AddToggle(
+		container,
+		u"Show inline results"_q,
+		Option::InlineResults,
+		st::menuIconSearch);
+	AddToggle(
+		container,
+		u"Calculator"_q,
+		Option::InlineCalculator,
+		st::menuIconOrderNumber);
+	AddToggle(
+		container,
+		u"Unit converter"_q,
+		Option::InlineUnits,
+		st::menuIconReplace);
+	AddToggle(
+		container,
+		u"Currency converter"_q,
+		Option::InlineCurrency,
+		st::menuIconPayment);
+	AddAbout(
+		container,
+		u"Type 12*(3+4), 5 km, 70 f to c or 100 usd to eur and the answer "
+		"shows above the field; click it to use it. Rates come from "
+		"open.er-api.com every 6 hours."_q);
+
+	AddSection(container, u"Scheduling"_q);
+	AddToggle(
+		container,
+		u"Repeat without Premium"_q,
+		Option::FreeRepeat,
+		st::menuIconReschedule);
+	AddRow(
+		container,
+		u"Recurring messages"_q,
+		st::menuIconSchedule
+	)->setClickedCallback([=] {
+		::Opal::ShowRecurringBox(controller);
+	});
+	AddAbout(
+		container,
+		u"Schedule a text message and pick Repeat. Opal keeps the next "
+		"copies scheduled on Telegram's servers, so they go out even "
+		"while it is closed, as long as you open it now and then."_q);
+}
+
+void SetupMedia(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Playback"_q);
+	const auto speedTitle = [](int index) {
+		return index
+			? (QString::number(::Opal::VoiceSpeedValue(index)) + 'x')
+			: u"Last used"_q;
+	};
+	const auto cycle = [](Number number) {
+		::Opal::Set(
+			number,
+			(::Opal::Get(number) + 1) % ::Opal::VoiceSpeedsCount());
+	};
+	AddLabeledRow(
+		container,
+		u"Voice message speed"_q,
+		::Opal::GetValue(Number::VoiceSpeed) | rpl::map(speedTitle),
+		st::menuIconSoundOn
+	)->setClickedCallback([=] {
+		cycle(Number::VoiceSpeed);
+	});
+	AddLabeledRow(
+		container,
+		u"Video speed"_q,
+		::Opal::GetValue(Number::VideoSpeed) | rpl::map(speedTitle),
+		st::menuIconVideoChat
+	)->setClickedCallback([=] {
+		cycle(Number::VideoSpeed);
+	});
+	AddAbout(
+		container,
+		u"Click to cycle the speed voice and round messages, and videos in "
+		"the media viewer, start at. Right-click a sticker to save it as "
+		"PNG; a chat's three-dot menu downloads all its media."_q);
+}
+
+void SetupHistory(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Kept messages"_q);
+	AddToggle(
+		container,
+		u"Keep deleted messages"_q,
+		Option::KeepDeleted,
+		st::menuIconDelete);
+	AddToggle(
+		container,
+		u"Keep edit history"_q,
+		Option::KeepEditHistory,
+		st::menuIconEdit);
+	AddToggle(
+		container,
+		u"Keep them after a restart"_q,
+		Option::KeepOnDisk,
+		st::menuIconStorage);
+	AddRow(
+		container,
+		u"Search kept messages"_q,
+		st::menuIconSearch
+	)->setClickedCallback([=] {
+		::Opal::ShowKeptSearchBox(controller);
+	});
 	AddButtonWithIcon(
 		container,
-		rpl::single(u"Check for updates"_q),
-		st::settingsButton,
-		{ &st::menuIconRestore }
+		rpl::single(u"Clear kept messages"_q),
+		st::settingsAttentionButtonWithIcon,
+		{ &st::menuIconDeleteAttention }
+	)->setClickedCallback([=] {
+		const auto count = ::Opal::KeptCount();
+		controller->show(Ui::MakeConfirmBox({
+			.text = count
+				? u"Forget all %1 kept deleted messages and edit "
+					"histories? This can't be undone."_q.arg(count)
+				: u"Nothing is kept right now."_q,
+			.confirmed = [=](Fn<void()> close) {
+				::Opal::ClearKept();
+				close();
+			},
+			.confirmText = rpl::single(u"Clear"_q),
+			.confirmStyle = &st::attentionBoxButton,
+		}));
+	});
+	AddAbout(
+		container,
+		u"Deleted messages stay in the chat, marked \"deleted\"; right-click "
+		"an edited one for its history. After a restart up to 5000 are kept, "
+		"unencrypted in Opal's data folder."_q);
+
+	AddSection(container, u"Keyword alerts"_q);
+	AddToggle(
+		container,
+		u"Notify about keywords"_q,
+		Option::KeywordAlerts,
+		st::menuIconNotifications);
+	AddLabeledRow(
+		container,
+		u"Keywords"_q,
+		::Opal::AlertWordsValue() | rpl::map([](const QStringList &words) {
+			return CountText(words.size());
+		}),
+		st::menuIconTagEdit
+	)->setClickedCallback([=] {
+		ShowListBox(
+			controller,
+			u"Keywords"_q,
+			u"One word or phrase per line"_q,
+			::Opal::AlertWords().join('\n'),
+			[](QString text) { ::Opal::SetAlertWords(text.split('\n')); });
+	});
+	AddAbout(
+		container,
+		u"Notifies with sound when someone writes one of these words, even "
+		"in muted chats. Whole words, any case: try your name."_q);
+
+	AddSection(container, u"Filters"_q);
+	AddToggle(
+		container,
+		u"Hide messages with words"_q,
+		Option::FilterWordsEnabled,
+		st::menuIconSpoiler);
+	AddLabeledRow(
+		container,
+		u"Filtered words"_q,
+		::Opal::FilterWordsValue() | rpl::map([](const QStringList &words) {
+			return CountText(words.size());
+		}),
+		st::menuIconTagFilter
+	)->setClickedCallback([=] {
+		ShowListBox(
+			controller,
+			u"Filtered words"_q,
+			u"One word or phrase per line"_q,
+			::Opal::FilterWords().join('\n'),
+			[](QString text) { ::Opal::SetFilterWords(text.split('\n')); });
+	});
+	AddToggle(
+		container,
+		u"Hide sponsored messages"_q,
+		Option::AdBlock,
+		st::menuIconAntispam);
+	AddToggle(
+		container,
+		u"Filter zalgo text"_q,
+		Option::FilterZalgo,
+		st::menuIconFont);
+	AddAbout(
+		container,
+		u"Messages with a filtered word hide behind a spoiler; click to "
+		"read. Zalgo filtering trims the stacked accents that make text "
+		"spill over messages."_q);
+}
+
+void SetupTools(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Details"_q);
+	AddToggle(container, u"Show IDs"_q, Option::ShowIds, st::menuIconInfo);
+	AddToggle(
+		container,
+		u"Admin shortcuts"_q,
+		Option::AdminShortcuts,
+		st::menuIconAdmin);
+	AddAbout(
+		container,
+		u"Show IDs adds user, chat and message IDs to profiles and menus. "
+		"Admin shortcuts puts Permissions, Administrators, Members and "
+		"Recent actions in the three-dot menu of chats you manage."_q);
+
+	AddSection(container, u"Folders"_q);
+	AddRow(
+		container,
+		u"Folder presets"_q,
+		st::menuIconAddToFolder
+	)->setClickedCallback([=] {
+		::Opal::ShowFolderPresetsBox(controller);
+	});
+	AddRow(
+		container,
+		u"Smart folders"_q,
+		st::menuIconShowAll
+	)->setClickedCallback([=] {
+		::Opal::ShowSmartFoldersBox(controller);
+	});
+	AddAbout(
+		container,
+		u"Smart folders gather unread mentions, chats waiting for your "
+		"reply, bots and unread chats. Ctrl+K searches chats and actions "
+		"from anywhere."_q);
+
+	AddSection(container, u"Translation"_q);
+	AddToggle(
+		container,
+		u"Translate chats without Premium"_q,
+		Option::FreeTranslation,
+		st::menuIconTranslate);
+	AddAbout(
+		container,
+		u"Chats in another language get a Translate bar. Its menu has "
+		"Always translate this chat. Needs Translate entire chats on, in "
+		"Chat settings."_q);
+}
+
+void SetupUpdates(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddSection(container, u"Updates"_q);
+	AddRow(
+		container,
+		u"Check for updates"_q,
+		st::menuIconRestore
 	)->setClickedCallback([=] {
 		::Opal::CheckForUpdates(controller);
 	});
 	AddToggle(
 		container,
 		u"Check automatically"_q,
-		Option::AutoUpdateCheck);
+		Option::AutoUpdateCheck,
+		st::menuIconTimer);
 	AddAbout(
 		container,
-		u"Opal looks for new versions on GitHub and installs them when "
-		"you agree. Only the request for the latest release is sent."_q);
+		u"New versions come from GitHub and install when you agree. Only "
+		"the request for the latest release is sent."_q);
 
-	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Backup"_q));
+	AddSection(container, u"Backup"_q);
 	const auto filter = u"Opal preferences (*.json)"_q;
-	AddButtonWithIcon(
+	AddRow(
 		container,
-		rpl::single(u"Export preferences"_q),
-		st::settingsButton,
-		{ &st::menuIconDownload }
+		u"Export preferences"_q,
+		st::menuIconShare
 	)->setClickedCallback([=] {
 		FileDialog::GetWritePath(
 			controller->widget().get(),
@@ -1559,11 +2219,10 @@ void SetupOther(
 				}
 			});
 	});
-	AddButtonWithIcon(
+	AddRow(
 		container,
-		rpl::single(u"Import preferences"_q),
-		st::settingsButton,
-		{ &st::menuIconImportTheme }
+		u"Import preferences"_q,
+		st::menuIconImportTheme
 	)->setClickedCallback([=] {
 		FileDialog::GetOpenPath(
 			controller->widget().get(),
@@ -1582,19 +2241,15 @@ void SetupOther(
 					: u"This file is not Opal preferences."_q);
 			});
 	});
-	AddAbout(
-		container,
-		u"Save your Opal preferences to a file, or load them on "
-		"another computer."_q);
-
-	Ui::AddSkip(container);
-	const auto reset = AddButtonWithIcon(
+	AddButtonWithIcon(
 		container,
 		rpl::single(u"Reset Opal preferences"_q),
-		st::settingsAttentionButton);
-	reset->setClickedCallback([=] {
+		st::settingsAttentionButtonWithIcon,
+		{ &st::menuIconRestoreAttention }
+	)->setClickedCallback([=] {
 		controller->show(Ui::MakeConfirmBox({
-			.text = u"Reset all Opal preferences to their defaults?"_q,
+			.text = u"Reset all Opal preferences to their defaults? "
+				"Telegram settings are not affected."_q,
 			.confirmed = [](Fn<void()> close) {
 				::Opal::ResetAll();
 				close();
@@ -1605,17 +2260,29 @@ void SetupOther(
 	});
 	AddAbout(
 		container,
-		u"Telegram settings are not affected."_q);
+		u"Export saves your Opal preferences to a file you can import on "
+		"another computer."_q);
 }
 
-[[nodiscard]] QString CategoryTitle(Category category) {
+void SetupCategory(
+		Category category,
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	AddPageHero(container, InfoFor(category));
 	switch (category) {
-	case Category::General: return u"General"_q;
-	case Category::Appearance: return u"Appearance"_q;
-	case Category::Chats: return u"Chats"_q;
-	case Category::Other: return u"Other"_q;
+	case Category::Privacy: SetupPrivacy(container, controller); break;
+	case Category::Locks: SetupLocks(container, controller); break;
+	case Category::Appearance: SetupAppearance(container, controller); break;
+	case Category::Effects: SetupEffects(container, controller); break;
+	case Category::Interface: SetupInterface(container, controller); break;
+	case Category::Messages: SetupMessages(container, controller); break;
+	case Category::Menus: SetupMenus(container, controller); break;
+	case Category::Sending: SetupSending(container, controller); break;
+	case Category::Media: SetupMedia(container, controller); break;
+	case Category::History: SetupHistory(container, controller); break;
+	case Category::Tools: SetupTools(container, controller); break;
+	case Category::Updates: SetupUpdates(container, controller); break;
 	}
-	Unexpected("Category in CategoryTitle.");
 }
 
 void MakeHeader(not_null<Ui::VerticalLayout*> container) {
@@ -1660,22 +2327,33 @@ public:
 			not_null<Window::SessionController*> controller)
 	: Section<OpalPage<kCategory>>(parent, controller) {
 		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
-		switch (kCategory) {
-		case Category::General: SetupGeneral(content, controller); break;
-		case Category::Appearance:
-			SetupAppearance(content, controller);
-			break;
-		case Category::Chats: SetupChats(content, controller); break;
-		case Category::Other: SetupOther(content, controller); break;
-		}
+		SetupCategory(kCategory, content, controller);
 		Ui::ResizeFitChild(this, content);
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
-		return rpl::single(CategoryTitle(kCategory));
+		return rpl::single(InfoFor(kCategory).title);
 	}
 
 };
+
+[[nodiscard]] Type PageId(Category category) {
+	switch (category) {
+	case Category::Privacy: return OpalPage<Category::Privacy>::Id();
+	case Category::Locks: return OpalPage<Category::Locks>::Id();
+	case Category::Appearance: return OpalPage<Category::Appearance>::Id();
+	case Category::Effects: return OpalPage<Category::Effects>::Id();
+	case Category::Interface: return OpalPage<Category::Interface>::Id();
+	case Category::Messages: return OpalPage<Category::Messages>::Id();
+	case Category::Menus: return OpalPage<Category::Menus>::Id();
+	case Category::Sending: return OpalPage<Category::Sending>::Id();
+	case Category::Media: return OpalPage<Category::Media>::Id();
+	case Category::History: return OpalPage<Category::History>::Id();
+	case Category::Tools: return OpalPage<Category::Tools>::Id();
+	case Category::Updates: return OpalPage<Category::Updates>::Id();
+	}
+	Unexpected("Category in PageId.");
+}
 
 class OpalPreferences : public Section<OpalPreferences> {
 public:
@@ -1685,13 +2363,6 @@ public:
 
 	[[nodiscard]] rpl::producer<QString> title() override;
 
-private:
-	void addCategory(
-		not_null<Ui::VerticalLayout*> container,
-		Category category,
-		const style::icon &icon,
-		Type type);
-
 };
 
 OpalPreferences::OpalPreferences(
@@ -1700,53 +2371,51 @@ OpalPreferences::OpalPreferences(
 : Section(parent, controller) {
 	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 
+	content->paintRequest(
+	) | rpl::on_next([=](QRect clip) {
+		QPainter(content).fillRect(clip, st::boxDividerBg);
+	}, content->lifetime());
+
 	MakeHeader(content);
-	Ui::AddDivider(content);
-	Ui::AddSkip(content);
-	Ui::AddSubsectionTitle(content, rpl::single(u"Categories"_q));
-	addCategory(
-		content,
-		Category::General,
-		st::menuIconManage,
-		OpalPage<Category::General>::Id());
-	addCategory(
-		content,
-		Category::Appearance,
-		st::menuIconPalette,
-		OpalPage<Category::Appearance>::Id());
-	addCategory(
-		content,
-		Category::Chats,
-		st::menuIconChatBubble,
-		OpalPage<Category::Chats>::Id());
-	addCategory(
-		content,
-		Category::Other,
-		st::menuIconStar,
-		OpalPage<Category::Other>::Id());
-	Ui::AddSkip(content);
-	Ui::AddDivider(content);
+	for (const auto &group : CategoryGroups()) {
+		content->add(
+			object_ptr<Ui::FlatLabel>(
+				content,
+				rpl::single(group.title),
+				st::defaultSubsectionTitle),
+			st::opalGroupTitlePadding);
+		const auto card = content->add(
+			object_ptr<Ui::VerticalLayout>(content),
+			st::opalCardMargin);
+		card->paintRequest(
+		) | rpl::on_next([=] {
+			auto p = QPainter(card);
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::windowBg);
+			const auto radius = st::opalCardRadius;
+			p.drawRoundedRect(card->rect(), radius, radius);
+		}, card->lifetime());
+		const auto &padding = st::opalCardPadding;
+		Ui::AddSkip(card, padding.top());
+		for (const auto category : group.list) {
+			const auto row = card->add(
+				object_ptr<CategoryRow>(card, InfoFor(category)),
+				QMargins(padding.left(), 0, padding.right(), 0));
+			const auto type = PageId(category);
+			row->setClickedCallback([=] {
+				showOther(type);
+			});
+		}
+		Ui::AddSkip(card, padding.bottom());
+	}
+	Ui::AddSkip(content, st::opalCardsBottom);
 
 	Ui::ResizeFitChild(this, content);
 }
 
 rpl::producer<QString> OpalPreferences::title() {
 	return rpl::single(u"Opal Preferences"_q);
-}
-
-void OpalPreferences::addCategory(
-		not_null<Ui::VerticalLayout*> container,
-		Category category,
-		const style::icon &icon,
-		Type type) {
-	const auto button = AddButtonWithIcon(
-		container,
-		rpl::single(CategoryTitle(category)),
-		st::settingsButton,
-		{ &icon });
-	button->setClickedCallback([=] {
-		showOther(type);
-	});
 }
 
 } // namespace

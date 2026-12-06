@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "styles/style_chat.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_opal.h"
 
 #include <QtGui/QtEvents>
 
@@ -236,7 +237,8 @@ TranslateBar::TranslateBar(
 	_shadow->showOn(rpl::combine(
 		_wrap.shownValue(),
 		_wrap.heightValue(),
-		rpl::mappers::_1 && rpl::mappers::_2 > 0
+		_glass.value(),
+		rpl::mappers::_1 && rpl::mappers::_2 > 0 && !rpl::mappers::_3
 	) | rpl::filter([=](bool shown) {
 		return (shown == _shadow->isHidden());
 	}));
@@ -250,6 +252,22 @@ void TranslateBar::setShadowGeometryPostprocess(
 		Fn<QRect(QRect)> postprocess) {
 	_shadowGeometryPostprocess = std::move(postprocess);
 	updateShadowGeometry(_wrap.geometry());
+}
+
+void TranslateBar::setGlass(Ui::GlassBackdrop backdrop) {
+	_glassBackdrop = std::move(backdrop);
+	_glass = (_glassBackdrop != nullptr);
+	_wrap.entity()->setAttribute(Qt::WA_OpaquePaintEvent, !_glassBackdrop);
+	if (_relayout) {
+		_relayout();
+	}
+	_wrap.entity()->update();
+}
+
+void TranslateBar::updateGlass() {
+	if (_glassBackdrop && !_wrap.isHidden()) {
+		_wrap.entity()->update();
+	}
 }
 
 void TranslateBar::updateShadowGeometry(QRect wrapGeometry) {
@@ -281,7 +299,18 @@ void TranslateBar::setup(not_null<History*> history) {
 
 	button->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		QPainter(button).fillRect(clip, st::historyComposeButtonBg);
+		auto p = QPainter(button);
+		if (!_glassBackdrop) {
+			p.fillRect(clip, st::historyComposeButtonBg);
+			return;
+		}
+		const auto pill = button->rect().marginsRemoved(
+			st::pinnedBarGlassMargins);
+		Ui::PaintGlass(
+			p,
+			pill,
+			st::pinnedBarGlassRadius,
+			_glassBackdrop(button, pill));
 	}, button->lifetime());
 
 	button->setClickedCallback([=] {
@@ -324,9 +353,15 @@ void TranslateBar::setup(not_null<History*> history) {
 			(_wrap.height() - icon->height()) / 2);
 	};
 
-	_wrap.sizeValue() | rpl::on_next([=](QSize size) {
-		settings->moveToRight(0, 0, size.width());
+	_relayout = [=] {
+		const auto right = _glassBackdrop
+			? st::pinnedBarGlassMargins.right()
+			: 0;
+		settings->moveToRight(right, 0, _wrap.width());
 		updateLabelGeometry();
+	};
+	_wrap.sizeValue() | rpl::on_next([=](QSize size) {
+		_relayout();
 	}, lifetime());
 
 	_overridenTo = history->translatedTo();

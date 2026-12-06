@@ -1776,11 +1776,17 @@ void ComposeControls::setGlass(bool enabled) {
 void ComposeControls::setGlassBackdrop(Ui::GlassBackdrop backdrop) {
 	_glassBackdrop = std::move(backdrop);
 	_wrap->update();
+	if (_writeRestricted) {
+		_writeRestricted->update();
+	}
 }
 
 void ComposeControls::updateGlass() {
 	if (_glass && !_wrap->isHidden()) {
 		_wrap->update();
+	}
+	if (_glass && _writeRestricted && !_writeRestricted->isHidden()) {
+		_writeRestricted->update();
 	}
 }
 
@@ -4546,6 +4552,19 @@ void ComposeControls::initWriteRestriction() {
 		_writeRestricted->width(),
 		_st.send.inner.height);
 	const auto background = [=](QPainter &p, QRect clip) {
+		if (_glass) {
+			// No send button here: the pill takes the whole width.
+			const auto widget = _writeRestricted.get();
+			const auto rect = widget->rect();
+			Ui::PaintGlass(
+				p,
+				rect,
+				st::historyComposeGlassRadius,
+				(_glassBackdrop
+					? _glassBackdrop(widget, rect)
+					: QImage()));
+			return;
+		}
 		paintBackground(p, _writeRestricted->rect(), clip);
 	};
 	SetupRestrictionView(

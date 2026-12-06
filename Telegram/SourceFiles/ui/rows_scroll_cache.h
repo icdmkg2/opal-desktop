@@ -17,6 +17,13 @@ public:
 	explicit RowsScrollCache(Fn<void()> stopped);
 
 	void markScrolling();
+	// See-through rows (frosted panels) need an alpha channel.
+	void setTranslucent(bool translucent) {
+		if (_translucent != translucent) {
+			_translucent = translucent;
+			clear();
+		}
+	}
 	[[nodiscard]] bool scrolling() const {
 		return _scrolling;
 	}
@@ -41,7 +48,14 @@ public:
 			p.drawImage(0, 0, i->second);
 			return;
 		}
-		auto image = QImage(physicalSize, QImage::Format_RGB32);
+		auto image = QImage(
+			physicalSize,
+			(_translucent
+				? QImage::Format_ARGB32_Premultiplied
+				: QImage::Format_RGB32));
+		if (_translucent) {
+			image.fill(Qt::transparent);
+		}
 		image.setDevicePixelRatio(ratio);
 		paintToImage(image);
 		p.drawImage(0, 0, image);
@@ -61,6 +75,7 @@ private:
 	base::Timer _stopTimer;
 	int64 _memory = 0;
 	bool _scrolling = false;
+	bool _translucent = false;
 
 };
 

@@ -301,8 +301,11 @@ private:
 	object_ptr<LayerWidget> _specialLayer = { nullptr };
 	object_ptr<LayerWidget> _mainMenu = { nullptr };
 
+	void refreshFrost();
+
 	class BackgroundWidget;
 	object_ptr<BackgroundWidget> _background;
+	bool _frostRefreshQueued = false;
 
 	ShowFactory _showFactory;
 

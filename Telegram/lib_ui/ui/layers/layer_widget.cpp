@@ -14,12 +14,51 @@
 #include "ui/ui_utility.h"
 #include "ui/round_rect.h"
 #include "base/qt/qt_tab_key.h"
+#include "base/call_delayed.h"
 #include "base/integration.h"
 #include "styles/style_layers.h"
 #include "styles/style_widgets.h"
 #include "styles/palette.h"
 
 #include <QtGui/QtEvents>
+
+namespace Ui {
+namespace {
+
+// Boxes are rounded wider than the stock 8px shadow images, whose
+// corners then showed past the box: paint a shadow for the real radius.
+[[nodiscard]] const BoxShadow &LayerBoxShadow() {
+	static const auto result = BoxShadow(st::defaultBoxShadow);
+	return result;
+}
+
+void PaintLayerBoxShadow(QPainter &p, QRect box) {
+	LayerBoxShadow().paint(p, box, st::boxRadius);
+}
+
+[[nodiscard]] QPixmap GrabLayerWithShadow(not_null<RpWidget*> layer) {
+	SendPendingMoveResizeEvents(layer);
+	const auto extend = st::boxRoundShadow.extend;
+	const auto rect = layer->rect();
+	const auto full = rect.marginsAdded(extend).translated(
+		extend.left(),
+		extend.top());
+	const auto ratio = style::DevicePixelRatio();
+	auto result = QPixmap(full.size() * ratio);
+	result.setDevicePixelRatio(ratio);
+	result.fill(Qt::transparent);
+	{
+		auto p = QPainter(&result);
+		PaintLayerBoxShadow(
+			p,
+			rect.translated(extend.left(), extend.top()));
+		RenderWidget(p, layer, QPoint(extend.left(), extend.top()));
+	}
+	return result;
+}
+
+} // namespace
+} // namespace Ui
 
 namespace Ui {
 
@@ -342,7 +381,7 @@ void LayerStackWidget::BackgroundWidget::paintEvent(QPaintEvent *e) {
 		}
 		if (_layerCache.isNull()) {
 			p.setOpacity(layerOpacity);
-			Ui::Shadow::paint(p, layerBox, width(), st::boxRoundShadow);
+			PaintLayerBoxShadow(p, layerBox);
 		}
 	}
 	if (!_layerCache.isNull() && layerOpacity > 0) {
@@ -571,44 +610,41 @@ Fn<bool()> &FrostEnabled() {
 	return result;
 }
 
-// The window behind the layer, shrunk, blurred and stretched back.
-[[nodiscard]] QPixmap MakeFrost(QPixmap &&grab) {
-	if (grab.isNull()) {
+constexpr auto kFrostScale = 8;
+
+// The window behind the layer, blurred and stretched back to full size.
+[[nodiscard]] QPixmap MakeFrost(QImage &&small, QSize full, int ratio) {
+	if (small.isNull()) {
 		return QPixmap();
 	}
-	const auto ratio = grab.devicePixelRatio();
-	const auto full = grab.size();
-	const auto small = QSize(
-		std::max(full.width() / 8, 1),
-		std::max(full.height() / 8, 1));
-	auto image = grab.toImage().scaled(
-		small,
-		Qt::IgnoreAspectRatio,
-		Qt::SmoothTransformation
-	).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-	image = Images::BlurLargeImage(std::move(image), 4);
-	auto result = image.scaled(
-		full,
+	small = Images::BlurLargeImage(std::move(small), 4);
+	auto result = small.scaled(
+		full * ratio,
 		Qt::IgnoreAspectRatio,
 		Qt::SmoothTransformation);
 	result.setDevicePixelRatio(ratio);
 	return PixmapFromImage(std::move(result));
 }
 
-// The parent window as it looks without this layer stack.
-[[nodiscard]] QPixmap GrabBehind(not_null<QWidget*> layers) {
+// The parent window as it looks without this layer stack, rendered
+// straight into a small image: a full-size grab made opening a box late.
+[[nodiscard]] QImage GrabBehindSmall(not_null<QWidget*> layers) {
 	const auto parent = layers->parentWidget();
 	if (!parent || parent->size().isEmpty()) {
-		return QPixmap();
+		return QImage();
 	}
-	const auto ratio = style::DevicePixelRatio();
+	const auto size = parent->size();
 	auto image = QImage(
-		parent->size() * ratio,
+		std::max(size.width() / kFrostScale, 1),
+		std::max(size.height() / kFrostScale, 1),
 		QImage::Format_ARGB32_Premultiplied);
-	image.setDevicePixelRatio(ratio);
 	image.fill(st::windowBg->c);
 	{
 		auto p = QPainter(&image);
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		p.scale(
+			image.width() / float64(size.width()),
+			image.height() / float64(size.height()));
 		for (const auto child : parent->children()) {
 			const auto widget = qobject_cast<QWidget*>(child);
 			if (!widget
@@ -620,13 +656,28 @@ Fn<bool()> &FrostEnabled() {
 			RenderWidget(p, widget, widget->pos());
 		}
 	}
-	return PixmapFromImage(std::move(image));
+	return image;
 }
 
 } // namespace
 
 void LayerStackWidget::SetFrostEnabled(Fn<bool()> enabled) {
 	FrostEnabled() = std::move(enabled);
+}
+
+// The blur behind a box is a snapshot: after the window changes size it
+// would cover only part of it, so it is made again.
+void LayerStackWidget::refreshFrost() {
+	if (!_background->hasFrost()
+		|| !FrostEnabled()
+		|| !FrostEnabled()()) {
+		return;
+	}
+	const auto parent = parentWidget();
+	_background->setFrost(MakeFrost(
+		GrabBehindSmall(this),
+		parent ? parent->size() : QSize(),
+		style::DevicePixelRatio()));
 }
 
 void LayerStackWidget::setCacheImages() {
@@ -645,7 +696,7 @@ void LayerStackWidget::setCacheImages() {
 	}
 	auto layerCache = QPixmap();
 	if (auto layer = currentLayer()) {
-		layerCache = Ui::Shadow::grab(layer, st::boxRoundShadow);
+		layerCache = GrabLayerWithShadow(layer);
 	}
 	if (isAncestorOf(window()->focusWidget())) {
 		setFocus();
@@ -661,7 +712,11 @@ void LayerStackWidget::setCacheImages() {
 		&& !_background->hasFrost()
 		&& FrostEnabled()
 		&& FrostEnabled()()) {
-		_background->setFrost(MakeFrost(GrabBehind(this)));
+		const auto parent = parentWidget();
+		_background->setFrost(MakeFrost(
+			GrabBehindSmall(this),
+			parent ? parent->size() : QSize(),
+			style::DevicePixelRatio()));
 	}
 	setAttribute(Qt::WA_OpaquePaintEvent, !bodyCache.isNull());
 	updateLayerBoxes();
@@ -803,6 +858,13 @@ void LayerStackWidget::resizeEvent(QResizeEvent *e) {
 	_background->setGeometry(rect());
 	if (!weak) {
 		return;
+	}
+	if (_background->hasFrost() && !_frostRefreshQueued) {
+		_frostRefreshQueued = true;
+		base::call_delayed(60, this, [=] {
+			_frostRefreshQueued = false;
+			refreshFrost();
+		});
 	}
 	if (_specialLayer) {
 		_specialLayer->parentResized();

@@ -38,31 +38,34 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace {
 
+constexpr auto kOpalSite = "https://opal.orreinis.me";
+
 rpl::producer<TextWithEntities> Text1() {
-	return tr::lng_about_text1(
-		lt_api_link,
-		tr::lng_about_text1_api(tr::url(u"https://core.telegram.org/api"_q)),
-		tr::marked);
+	return rpl::single(TextWithEntities()
+		.append(u"Opal is an unofficial Telegram client with more privacy, "
+			"speed and style. It works through the "_q)
+		.append(tr::link(u"Telegram API"_q, u"https://core.telegram.org/api"_q))
+		.append(u"."_q));
 }
 
 rpl::producer<TextWithEntities> Text2() {
-	return tr::lng_about_text2(
-		lt_gpl_link,
-		rpl::single(tr::link(
-			"GNU GPL",
-			"https://github.com/telegramdesktop/tdesktop/blob/master/LICENSE")),
-		lt_github_link,
-		rpl::single(tr::link(
-			"GitHub",
-			"https://github.com/telegramdesktop/tdesktop")),
-		tr::marked);
+	return rpl::single(TextWithEntities()
+		.append(u"Opal is built on "_q)
+		.append(tr::link(
+			u"Telegram Desktop"_q,
+			u"https://github.com/telegramdesktop/tdesktop"_q))
+		.append(u" and, like it, is licensed under the "_q)
+		.append(tr::link(
+			u"GNU GPL"_q,
+			u"https://github.com/telegramdesktop/tdesktop/blob/master/LICENSE"_q))
+		.append(u" version 3."_q));
 }
 
 rpl::producer<TextWithEntities> Text3() {
-	return tr::lng_about_text3(
-		lt_faq_link,
-		tr::lng_about_text3_faq(tr::url(telegramFaqLink())),
-		tr::marked);
+	return rpl::single(TextWithEntities()
+		.append(u"Updates, downloads and FAQ: "_q)
+		.append(tr::link(u"opal.orreinis.me"_q, QString::fromLatin1(kOpalSite)))
+		.append(u"."_q));
 }
 
 } // namespace

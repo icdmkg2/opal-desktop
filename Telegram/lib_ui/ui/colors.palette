@@ -97,7 +97,7 @@ tooltipBorderFg: #d1d1d6; // tooltip border
 
 glassBg: #fdfcffcc | windowBg; // floating glass panel fill (like the message field and chat header)
 glassBorderTopFg: #ffffff | windowBg; // floating glass panel top edge highlight
-glassBorderBottomFg: #7b61e82e | windowBg; // floating glass panel bottom edge highlight
+glassBorderBottomFg: #7b61e842 | windowBg; // floating glass panel bottom edge highlight
 glassShadowFg: #3d2c8c1f | shadowFg; // floating glass panel soft shadow
 
 // custom title bar

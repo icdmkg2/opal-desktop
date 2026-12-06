@@ -68,6 +68,10 @@ enum class Option {
 	FreeTranslation,
 	FreeRepeat,
 	NotifyReactions,
+	KeepOnDisk,
+	KeywordAlerts,
+	PrivacyBlur,
+	SmoothScrolling,
 };
 
 enum class Number {
@@ -115,6 +119,10 @@ struct Range {
 [[nodiscard]] rpl::producer<QStringList> FilterWordsValue();
 void SetFilterWords(QStringList words);
 [[nodiscard]] bool MatchesFilterWords(const QString &text);
+
+// Fires (after the change) when an option that changes how messages are
+// laid out or drawn is switched, so open chats can rebuild their views.
+[[nodiscard]] rpl::producer<> MessageLookChanges();
 
 void ResetAll();
 

@@ -856,6 +856,9 @@ bool ElasticScroll::handleWheelEvent(
 	const auto exact = (source == WheelSource::ExactTouch);
 	const auto phase = e->phase();
 	auto ownAxisLocked = false;
+	if (touch || phase != Qt::NoScrollPhase) {
+		smoothWheelStop();
+	}
 	if (_wheelDirectionLocked || _crossAxisWheelProcess) {
 		const auto lockDelta = exact
 			? QPointF(e->pixelDelta())
@@ -916,7 +919,15 @@ bool ElasticScroll::handleWheelEvent(
 		delta = 0;
 	}
 	if (phase == Qt::NoScrollPhase) {
-		if (_overscroll == currentOverscrollDefault()) {
+		if (_overscroll == currentOverscrollDefault()
+			&& _vertical
+			&& !touch
+			&& !multiply
+			&& delta
+			&& ScrollArea::IsWheelNotch(e)) {
+			smoothWheelAdd(delta);
+			return true;
+		} else if (_overscroll == currentOverscrollDefault()) {
 			const auto weak = base::make_weak(this);
 			requestBottomContent(delta);
 			if (!weak) {
@@ -1519,6 +1530,76 @@ int ElasticScroll::willScrollTo(int position) const {
 				+ (_state.fullSize - _state.visibleTill))));
 }
 
+void ElasticScroll::smoothWheelAdd(int delta) {
+	if ((_smoothWheelLeft > 0.) != (delta > 0)) {
+		_smoothWheelLeft = 0.;
+	}
+	_smoothWheelLeft += delta;
+	_smoothWheelContentHeight = _widget ? _widget->height() : 0;
+	if (!_smoothWheel.animating()) {
+		_smoothWheel.init([=](crl::time now) {
+			smoothWheelStep(now);
+		});
+		_smoothWheelLast = crl::now();
+		_smoothWheelStuckSince = 0;
+		_smoothWheel.start();
+	}
+}
+
+void ElasticScroll::smoothWheelStep(crl::time now) {
+	constexpr auto kTau = 45.;
+	const auto passed = std::max(now - _smoothWheelLast, crl::time(1));
+	_smoothWheelLast = now;
+	auto step = _smoothWheelLeft * (1. - std::exp(-passed / kTau));
+	if (std::abs(_smoothWheelLeft) < 1.5) {
+		step = _smoothWheelLeft;
+	} else if (std::abs(step) < 1.) {
+		step = (_smoothWheelLeft > 0.) ? 1. : -1.;
+	}
+	const auto pixels = int(base::SafeRound(step));
+	auto moved = pixels;
+	if (pixels) {
+		const auto weak = base::make_weak(this);
+		_smoothWheelApplying = true;
+		requestBottomContent(pixels);
+		if (!weak) {
+			return;
+		}
+		const auto was = _state.visibleFrom;
+		const auto to = willScrollTo(was + pixels);
+		moved = to - was;
+		applyScrollTo(to);
+		if (!weak) {
+			return;
+		}
+		_smoothWheelApplying = false;
+		_movement = Movement::None;
+	}
+	_smoothWheelContentHeight = _widget ? _widget->height() : 0;
+	_smoothWheelLeft -= moved;
+	if (moved != pixels) {
+		// At an edge: wait a little for more content (older messages)
+		// to load, then give up.
+		if (!_smoothWheelStuckSince) {
+			_smoothWheelStuckSince = now;
+		} else if (now - _smoothWheelStuckSince > 300) {
+			smoothWheelStop();
+			return;
+		}
+	} else {
+		_smoothWheelStuckSince = 0;
+	}
+	if (std::abs(_smoothWheelLeft) < 0.5) {
+		smoothWheelStop();
+	}
+}
+
+void ElasticScroll::smoothWheelStop() {
+	_smoothWheelLeft = 0.;
+	_smoothWheelStuckSince = 0;
+	_smoothWheel.stop();
+}
+
 void ElasticScroll::tryScrollTo(int position, bool synthMouseMove) {
 	applyScrollTo(willScrollTo(position), synthMouseMove);
 }
@@ -1657,6 +1738,16 @@ void ElasticScroll::scrollToWidget(not_null<QWidget*> widget) {
 }
 
 void ElasticScroll::scrollToY(int toTop, int toBottom) {
+	if (_smoothWheel.animating()
+		&& !_smoothWheelApplying
+		&& std::abs(toTop - scrollTop()) > height()
+		&& _widget
+		&& _widget->height() == _smoothWheelContentHeight) {
+		// A jump somewhere else (to a message, to the bottom) cancels
+		// the glide. Keeping the place while older content is added
+		// above (the content height changed) doesn't.
+		smoothWheelStop();
+	}
 	if (_vertical) {
 		scrollTo(toTop, toBottom);
 	}

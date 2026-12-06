@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_chat_lock.h"
 #include "opal/opal_chat_tools.h"
 #include "opal/opal_history.h"
+#include "opal/opal_privacy.h"
 #include "opal/opal_recurring.h"
 #include "opal/opal_settings.h"
 #include "opal/opal_smart_folders.h"
@@ -181,6 +182,18 @@ struct Item {
 		.action = [=] { ShowKeptSearchBox(controller); },
 	});
 	result.push_back({
+		.title = u"Privacy screen"_q,
+		.keywords = u"hide blur streamer boss screen share cover"_q,
+		.icon = &st::menuIconSpoiler,
+		.action = [] { crl::on_main([] { ShowPrivacyScreen(); }); },
+	});
+	result.push_back({
+		.title = u"Panic: hide and lock"_q,
+		.keywords = u"panic boss hide lock tray passcode"_q,
+		.icon = &st::menuIconLock,
+		.action = [] { crl::on_main([] { PanicHide(); }); },
+	});
+	result.push_back({
 		.title = u"Theme store"_q,
 		.keywords = u"themes gallery colors look style opaltheme download"_q,
 		.icon = &st::menuIconPalette,
@@ -247,9 +260,15 @@ struct Item {
 	toggle(u"Link previews off"_q, Option::NoLinkPreviews,
 		u"links preview web page"_q);
 	toggle(u"Chat tabs"_q, Option::ChatTabs, u"tabs navigation"_q);
+	toggle(u"Smooth scrolling"_q, Option::SmoothScrolling,
+		u"smooth scroll wheel mouse animation"_q);
 	toggle(u"Animated aurora"_q, Option::AnimatedAurora,
 		u"aurora wallpaper background animation"_q);
 	toggle(u"Text snippets"_q, Option::Snippets, u"snippets expand"_q);
+	toggle(u"Blur when unfocused"_q, Option::PrivacyBlur,
+		u"privacy streamer blur hide screen"_q);
+	toggle(u"Keyword alerts"_q, Option::KeywordAlerts,
+		u"keywords notify mentions muted alert"_q);
 	return result;
 }
 

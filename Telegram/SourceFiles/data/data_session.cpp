@@ -379,6 +379,15 @@ Session::Session(not_null<Main::Session*> session)
 
 	setupMigrationViewer();
 	setupChannelLeavingViewer();
+
+	// Opal options that change how messages look apply at once: a burst of
+	// changes (a slider drag, an import) rebuilds the views a single time.
+	_opalViewsRefreshTimer.setCallback([=] {
+		requestAllItemViewsRefresh();
+	});
+	::Opal::MessageLookChanges() | rpl::on_next([=] {
+		_opalViewsRefreshTimer.callOnce(100);
+	}, _lifetime);
 	setupPeerNameViewer();
 	setupUserIsContactViewer();
 
@@ -2355,6 +2364,17 @@ void Session::requestItemViewRefresh(not_null<const HistoryItem*> item) {
 		view->refreshInBlock();
 	}
 	_itemViewRefreshRequest.fire_copy(item);
+}
+
+void Session::requestAllItemViewsRefresh() {
+	auto items = std::vector<not_null<const HistoryItem*>>();
+	items.reserve(_views.size());
+	for (const auto &[item, views] : _views) {
+		items.push_back(item);
+	}
+	for (const auto &item : items) {
+		requestItemViewRefresh(item);
+	}
 }
 
 rpl::producer<not_null<const HistoryItem*>> Session::itemViewRefreshRequest() const {

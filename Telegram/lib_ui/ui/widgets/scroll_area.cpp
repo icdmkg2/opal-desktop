@@ -616,6 +616,73 @@ bool ScrollArea::eventFilter(QObject *obj, QEvent *e) {
 	return (obj == widget() && filterOutTouchEvent(e)) || result;
 }
 
+namespace {
+
+bool SmoothWheelEnabled = true;
+
+} // namespace
+
+void ScrollArea::SetSmoothWheel(bool enabled) {
+	SmoothWheelEnabled = enabled;
+}
+
+bool ScrollArea::SmoothWheel() {
+	return SmoothWheelEnabled;
+}
+
+bool ScrollArea::IsWheelNotch(not_null<QWheelEvent*> e) {
+	// A wheel notch is a whole multiple of 120 with no pixel delta and no
+	// phase; precision touchpads send small, phased or pixel deltas.
+	const auto angle = e->angleDelta();
+	return SmoothWheelEnabled
+		&& e->pixelDelta().isNull()
+		&& (e->phase() == Qt::NoScrollPhase)
+		&& !angle.x()
+		&& angle.y()
+		&& !(angle.y() % 120)
+		&& !(e->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
+}
+
+void ScrollArea::smoothWheelStep(crl::time now) {
+	constexpr auto kTau = 45.;
+	const auto passed = std::max(now - _smoothWheelLast, crl::time(1));
+	_smoothWheelLast = now;
+	auto step = _smoothWheelLeft * (1. - std::exp(-passed / kTau));
+	if (std::abs(_smoothWheelLeft) < 1.5) {
+		step = _smoothWheelLeft;
+	} else if (std::abs(step) < 1.) {
+		step = (_smoothWheelLeft > 0.) ? 1. : -1.;
+	}
+	const auto pixels = int(base::SafeRound(step));
+	const auto bar = verticalScrollBar();
+	const auto was = bar->value();
+	if (pixels) {
+		_smoothWheelApplying = true;
+		bar->setValue(was + pixels);
+		_smoothWheelApplying = false;
+	}
+	const auto moved = bar->value() - was;
+	_smoothWheelLeft -= moved;
+	_smoothWheelContentHeight = widget() ? widget()->height() : 0;
+	auto stop = (std::abs(_smoothWheelLeft) < 0.5);
+	if (moved != pixels) {
+		// At an edge: wait a little for more content to load, then
+		// give up.
+		if (!_smoothWheelStuckSince) {
+			_smoothWheelStuckSince = now;
+		} else if (now - _smoothWheelStuckSince > 300) {
+			stop = true;
+		}
+	} else {
+		_smoothWheelStuckSince = 0;
+	}
+	if (stop) {
+		_smoothWheelLeft = 0.;
+		_smoothWheelStuckSince = 0;
+		_smoothWheel.stop();
+	}
+}
+
 bool ScrollArea::viewportEvent(QEvent *e) {
 	if (filterOutTouchEvent(e)) {
 		return true;
@@ -646,6 +713,33 @@ bool ScrollArea::viewportEvent(QEvent *e) {
 						{ int(base::SafeRound(delta.x())), 0 },
 						phase);
 			}
+		}
+		if (IsWheelNotch(ev)) {
+			// Let Qt scroll as usual to learn the distance, then undo it
+			// and glide there instead.
+			const auto bar = verticalScrollBar();
+			const auto was = bar->value();
+			const auto result = QScrollArea::viewportEvent(e);
+			const auto distance = bar->value() - was;
+			if (distance) {
+				_smoothWheelApplying = true;
+				bar->setValue(was);
+				_smoothWheelApplying = false;
+				if ((_smoothWheelLeft > 0.) != (distance > 0)) {
+					_smoothWheelLeft = 0.;
+				}
+				_smoothWheelLeft += distance;
+				_smoothWheelContentHeight = widget() ? widget()->height() : 0;
+				if (!_smoothWheel.animating()) {
+					_smoothWheel.init([=](crl::time now) {
+						smoothWheelStep(now);
+					});
+					_smoothWheelLast = crl::now();
+					_smoothWheelStuckSince = 0;
+					_smoothWheel.start();
+				}
+			}
+			return result;
 		}
 	}
 	return QScrollArea::viewportEvent(e);
@@ -909,7 +1003,20 @@ void ScrollArea::scrollToX(int toLeft, int toRight) {
 }
 
 void ScrollArea::scrollToY(int toTop, int toBottom) {
-	verticalScrollBar()->setValue(computeScrollToY(toTop, toBottom));
+	const auto bar = verticalScrollBar();
+	const auto to = computeScrollToY(toTop, toBottom);
+	if (_smoothWheel.animating()
+		&& !_smoothWheelApplying
+		&& std::abs(to - bar->value()) > height()
+		&& widget()
+		&& widget()->height() == _smoothWheelContentHeight) {
+		// A jump somewhere else (to a message, to the bottom) cancels
+		// the glide. Keeping the place while older content is added
+		// above (the content height changed) doesn't.
+		_smoothWheelLeft = 0.;
+		_smoothWheel.stop();
+	}
+	bar->setValue(to);
 }
 
 void ScrollArea::doSetOwnedWidget(object_ptr<QWidget> w) {

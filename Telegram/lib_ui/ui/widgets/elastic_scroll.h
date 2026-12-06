@@ -373,6 +373,17 @@ private:
 	bool _touchOwnerGesture : 1 = false;
 
 	Fn<bool(not_null<QWheelEvent*>)> _customWheelProcess;
+
+	// Smooth mouse wheel, see ScrollArea::SetSmoothWheel.
+	void smoothWheelAdd(int delta);
+	void smoothWheelStep(crl::time now);
+	void smoothWheelStop();
+	Ui::Animations::Basic _smoothWheel;
+	float64 _smoothWheelLeft = 0.;
+	crl::time _smoothWheelLast = 0;
+	bool _smoothWheelApplying = false;
+	int _smoothWheelContentHeight = 0;
+	crl::time _smoothWheelStuckSince = 0;
 	Fn<bool(not_null<QTouchEvent*>)> _customTouchProcess;
 	Fn<bool(QPoint, Qt::ScrollPhase)> _crossAxisWheelProcess;
 	ScrollDirectionLock _wheelDirectionLock;

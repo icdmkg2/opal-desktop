@@ -193,10 +193,70 @@ void PaintSheen(
 	p.fillRect(clip, glow);
 }
 
+// A white edge disappears on a light panel, so light themes get a faint
+// accent-tinted line instead.
 [[nodiscard]] QColor EdgeColor(const QColor &tint) {
-	return IsDark(tint)
-		? QColor(255, 255, 255, 34)
-		: QColor(255, 255, 255, 200);
+	if (IsDark(tint)) {
+		return QColor(255, 255, 255, 34);
+	}
+	auto result = st::windowActiveTextFg->c;
+	result.setAlpha(46);
+	return result;
+}
+
+// The backdrop with tint and sheen already applied, one per tint, so a
+// repaint (scrolling, typing, online dots) is a single pixmap copy.
+struct Composed {
+	qint64 backdropKey = 0;
+	QRgb tint = 0;
+	QSize windowSize;
+	QPixmap pixmap;
+};
+base::flat_map<QWidget*, std::vector<Composed>> ComposedCache;
+
+[[nodiscard]] const QPixmap *ComposedFor(
+		not_null<QWidget*> window,
+		const QPixmap &backdrop,
+		const QColor &tint) {
+	auto &list = ComposedCache[window];
+	const auto key = backdrop.cacheKey();
+	const auto rgba = tint.rgba();
+	const auto size = window->size();
+	for (auto &entry : list) {
+		if (entry.tint == rgba) {
+			if (entry.backdropKey != key || entry.windowSize != size) {
+				break;
+			}
+			return &entry.pixmap;
+		}
+	}
+	auto image = QImage(
+		backdrop.size(),
+		QImage::Format_ARGB32_Premultiplied);
+	image.setDevicePixelRatio(backdrop.devicePixelRatio());
+	{
+		auto q = QPainter(&image);
+		const auto full = QRect(QPoint(), backdrop.size()
+			/ backdrop.devicePixelRatio());
+		q.fillRect(full, QColor(tint.rgb()));
+		q.drawPixmap(0, 0, backdrop);
+		q.fillRect(full, GlassPanelTint(tint));
+		PaintSheen(q, window, full, QPoint(), tint);
+	}
+	auto pixmap = QPixmap::fromImage(std::move(image));
+	for (auto &entry : list) {
+		if (entry.tint == rgba) {
+			entry.backdropKey = key;
+			entry.windowSize = size;
+			entry.pixmap = std::move(pixmap);
+			return &entry.pixmap;
+		}
+	}
+	if (list.size() >= 6) {
+		list.erase(list.begin());
+	}
+	list.push_back({ key, rgba, size, std::move(pixmap) });
+	return &list.back().pixmap;
 }
 
 // `origin` is where `clip` starts in `window` coordinates.
@@ -214,16 +274,14 @@ void PaintAt(
 		p.fillRect(clip, QColor(tint.rgb()));
 		return;
 	}
-	const auto ratio = backdrop->devicePixelRatio();
-	p.fillRect(clip, QColor(tint.rgb()));
+	const auto composed = ComposedFor(window, *backdrop, tint);
+	const auto ratio = composed->devicePixelRatio();
 	p.drawPixmap(
 		clip,
-		*backdrop,
+		*composed,
 		QRect(
 			QPoint(int(origin.x() * ratio), int(origin.y() * ratio)),
 			QSize(int(clip.width() * ratio), int(clip.height() * ratio))));
-	p.fillRect(clip, GlassPanelTint(tint));
-	PaintSheen(p, window, clip, origin, tint);
 }
 
 // Popup menus are windows of their own: line them up with the app
@@ -238,13 +296,28 @@ void PaintPopup(QPainter &p, not_null<QWidget*> menu, QRect inner) {
 			window = primary->widget().get();
 		}
 	}
-	if (!window) {
-		p.fillRect(inner, st::windowBg);
-		return;
+	const auto radius = float64(st::defaultPopupMenu.radius);
+	const auto global = QRect(
+		menu->mapToGlobal(inner.topLeft()),
+		inner.size());
+	const auto covered = window
+		&& menu->parentWidget()
+		&& window->isVisible()
+		&& !window->isMinimized()
+		&& QRect(
+			window->mapToGlobal(QPoint()),
+			window->size()).contains(global);
+	if (!covered) {
+		// The tray menu and menus reaching past the window have nothing
+		// of the window behind them to frost: paint them solid.
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::windowBg);
+		p.drawRoundedRect(QRectF(inner), radius, radius);
+	} else {
+		const auto origin = window->mapFromGlobal(global.topLeft());
+		PaintAt(p, window, inner, origin, st::windowBg->c);
 	}
-	const auto origin = window->mapFromGlobal(
-		menu->mapToGlobal(inner.topLeft()));
-	PaintAt(p, window, inner, origin, st::windowBg->c);
 
 	// A thin light rim, like the edge of a glass pane.
 	auto hq = PainterHighQualityEnabler(p);
@@ -252,7 +325,6 @@ void PaintPopup(QPainter &p, not_null<QWidget*> menu, QRect inner) {
 	pen.setWidthF(1.);
 	p.setPen(pen);
 	p.setBrush(Qt::NoBrush);
-	const auto radius = float64(st::defaultPopupMenu.radius);
 	p.drawRoundedRect(
 		QRectF(inner).marginsRemoved({ 0.5, 0.5, 0.5, 0.5 }),
 		radius,
@@ -316,6 +388,7 @@ void StartGlassPanels() {
 		style::PaletteChanged()
 	) | rpl::on_next([] {
 		Backdrops.clear();
+		ComposedCache.clear();
 		RepaintWindows();
 	}, lifetime);
 }

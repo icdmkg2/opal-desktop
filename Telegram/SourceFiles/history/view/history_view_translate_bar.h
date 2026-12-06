@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "spellcheck/spellcheck_types.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/effects/glass_surface.h"
 
 class History;
 struct LanguageId;
@@ -39,6 +40,8 @@ public:
 	void finishAnimating();
 
 	void setShadowGeometryPostprocess(Fn<QRect(QRect)> postprocess);
+	void setGlass(Ui::GlassBackdrop backdrop);
+	void updateGlass();
 
 	void move(int x, int y);
 	void resizeToWidth(int width);
@@ -68,6 +71,9 @@ private:
 	Ui::SlideWrap<> _wrap;
 	std::unique_ptr<Ui::PlainShadow> _shadow;
 	Fn<QRect(QRect)> _shadowGeometryPostprocess;
+	Ui::GlassBackdrop _glassBackdrop;
+	rpl::variable<bool> _glass = false;
+	Fn<void()> _relayout;
 	base::unique_qptr<Ui::PopupMenu> _menu;
 	rpl::variable<LanguageId> _overridenTo;
 	rpl::variable<LanguageId> _to;

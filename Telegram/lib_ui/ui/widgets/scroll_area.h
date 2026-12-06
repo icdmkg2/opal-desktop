@@ -133,6 +133,12 @@ public:
 	using Parent = RpWidgetBase<QScrollArea>;
 	ScrollArea(QWidget *parent, const style::ScrollArea &st = st::defaultScrollArea, bool handleTouch = true);
 
+	// Mouse wheel notches glide instead of jumping. Touchpads and other
+	// pixel-precise input are left as they are.
+	static void SetSmoothWheel(bool enabled);
+	[[nodiscard]] static bool SmoothWheel();
+	[[nodiscard]] static bool IsWheelNotch(not_null<QWheelEvent*> e);
+
 	int scrollWidth() const;
 	int scrollHeight() const;
 	int scrollLeftMax() const;
@@ -269,6 +275,14 @@ private:
 	ScrollDirectionLock _wheelDirectionLock;
 	bool _wheelDirectionLocked = false;
 	bool _widgetAcceptsTouch = false;
+
+	void smoothWheelStep(crl::time now);
+	Ui::Animations::Basic _smoothWheel;
+	float64 _smoothWheelLeft = 0.;
+	crl::time _smoothWheelLast = 0;
+	bool _smoothWheelApplying = false;
+	int _smoothWheelContentHeight = 0;
+	crl::time _smoothWheelStuckSince = 0;
 
 	object_ptr<QWidget> _widget = { nullptr };
 

@@ -734,18 +734,39 @@ Notification::Notification(
 		&& _item
 		&& _item->canReact()) {
 		const auto emoji = {
-			QString::fromUtf8("ð"), // thumbs up
-			QString::fromUtf8("â¤"), // red heart
-			QString::fromUtf8("ð¥"), // fire
+			QString::fromUtf8("\xF0\x9F\x91\x8D"), // thumbs up
+			QString::fromUtf8("\xE2\x9D\xA4"), // red heart
+			QString::fromUtf8("\xF0\x9F\x94\xA5"), // fire
 		};
 		for (const auto &text : emoji) {
+			// The button's font can't draw color emoji (and elided them
+			// to dots), so the emoji is painted from the emoji set.
 			auto button = object_ptr<Ui::RoundButton>(
 				this,
-				rpl::single(text),
+				rpl::single(QString()),
 				st::defaultBoxButton);
-			button->setTextTransform(
-				Ui::RoundButtonTextTransform::NoTransform);
 			button->setFullWidth(st::defaultBoxButton.height);
+			const auto emoji = Ui::Emoji::Find(text);
+			const auto overlay = Ui::CreateChild<Ui::RpWidget>(
+				button.data());
+			overlay->setAttribute(Qt::WA_TransparentForMouseEvents);
+			button->sizeValue() | rpl::on_next([=](QSize size) {
+				overlay->setGeometry(QRect(QPoint(), size));
+			}, overlay->lifetime());
+			overlay->paintRequest() | rpl::on_next([=] {
+				if (!emoji) {
+					return;
+				}
+				auto p = QPainter(overlay);
+				const auto esize = Ui::Emoji::GetSizeNormal();
+				const auto size = esize / style::DevicePixelRatio();
+				Ui::Emoji::Draw(
+					p,
+					emoji,
+					esize,
+					(overlay->width() - size) / 2,
+					(overlay->height() - size) / 2);
+			}, overlay->lifetime());
 			button->setClickedCallback([=] {
 				if (_item && _item->canReact()) {
 					_item->toggleReaction(

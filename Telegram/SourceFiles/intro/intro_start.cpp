@@ -26,7 +26,10 @@ StartWidget::StartWidget(
 : Step(parent, account, data, true) {
 	setMouseTracking(true);
 	setTitleText(rpl::single(AppDisplayName.utf16()));
-	setDescriptionText(tr::lng_intro_about());
+	// Opal is not the official app, so it says what it is instead.
+	setDescriptionText(rpl::single(
+		u"Telegram, with more privacy, speed and style.\n"
+		u"Unofficial, built on Telegram Desktop."_q));
 	show();
 }
 

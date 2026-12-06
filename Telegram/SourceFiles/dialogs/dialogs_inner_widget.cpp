@@ -344,6 +344,8 @@ InnerWidget::InnerWidget(
 	) | rpl::on_next([=](bool glass) {
 		// The frosted backdrop is painted by Dialogs::Widget below us.
 		setAttribute(Qt::WA_OpaquePaintEvent, !glass);
+		_rowsScrollCache.setTranslucent(glass);
+		_cachedRows.clear();
 		update();
 	}, lifetime());
 	setAccessibleName(tr::lng_recent_chats(tr::now));
@@ -1361,7 +1363,15 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 							row->userpicView())
 						: std::pair<uint64, uint64>();
 					if (!cached.badge.isEmpty()) {
-						q.fillRect(cached.badge, st::dialogsBg);
+						if (Opal::GlassPanels()) {
+							q.setCompositionMode(
+								QPainter::CompositionMode_Clear);
+							q.fillRect(cached.badge, Qt::transparent);
+							q.setCompositionMode(
+								QPainter::CompositionMode_SourceOver);
+						} else {
+							q.fillRect(cached.badge, st::dialogsBg);
+						}
 					}
 					_cachedRows[cacheKey] = std::move(cached);
 				});
@@ -3981,14 +3991,23 @@ void InnerWidget::paintAnimatedPreview(
 	if (size.isEmpty()) {
 		return;
 	}
-	if (cached.band.size() != size) {
-		cached.band = QImage(size, QImage::Format_RGB32);
+	// With frosted panels the list is see-through, so the band must be too.
+	const auto glass = Opal::GlassPanels();
+	const auto format = glass
+		? QImage::Format_ARGB32_Premultiplied
+		: QImage::Format_RGB32;
+	if (cached.band.size() != size || cached.band.format() != format) {
+		cached.band = QImage(size, format);
 		cached.band.setDevicePixelRatio(ratio);
 		cached.bandDirty = true;
 	}
 	if (cached.bandDirty) {
 		cached.bandDirty = false;
-		cached.band.fill(st::dialogsBg->c);
+		if (glass) {
+			cached.band.fill(Qt::transparent);
+		} else {
+			cached.band.fill(st::dialogsBg->c);
+		}
 		auto q = Painter(&cached.band);
 		q.setInactive(p.inactive());
 		q.translate(-geometry.topLeft());

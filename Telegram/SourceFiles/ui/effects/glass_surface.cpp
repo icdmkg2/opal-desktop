@@ -49,12 +49,23 @@ void PaintGlass(
 	auto hq = PainterHighQualityEnabler(p);
 	const auto full = QRectF(rect);
 
+	// A soft shadow: a few widening, fading layers instead of one hard
+	// offset copy, so the pill floats instead of sitting on a slab.
 	p.setPen(Qt::NoPen);
-	p.setBrush(st::glassShadowFg);
-	p.drawRoundedRect(
-		full.translated(0, st::glassShadowSkip),
-		radius,
-		radius);
+	auto shadow = st::glassShadowFg->c;
+	const auto shadowAlpha = shadow.alphaF();
+	const auto skip = float64(st::glassShadowSkip);
+	constexpr auto kLayers = 3;
+	for (auto i = 0; i != kLayers; ++i) {
+		const auto spread = skip * (i + 1) / kLayers;
+		shadow.setAlphaF(shadowAlpha * (kLayers - i) / (kLayers + 1.));
+		p.setBrush(shadow);
+		p.drawRoundedRect(
+			full.translated(0, skip).marginsAdded(
+				{ spread, spread * 0.5, spread, spread }),
+			radius + spread,
+			radius + spread);
+	}
 
 	if (GlassEnabled && !backdrop.isNull()) {
 		auto path = QPainterPath();
@@ -65,8 +76,19 @@ void PaintGlass(
 		p.restore();
 	}
 
-	p.setBrush(GlassTint());
+	const auto tint = GlassTint();
+	p.setBrush(tint);
 	p.drawRoundedRect(full, radius, radius);
+
+	// Light glass gets a soft top highlight, which gives it the depth the
+	// white edge alone cannot on a light background.
+	if (GlassEnabled && tint.lightnessF() >= 0.5) {
+		auto sheen = QLinearGradient(full.topLeft(), full.bottomLeft());
+		sheen.setColorAt(0., QColor(255, 255, 255, 110));
+		sheen.setColorAt(0.5, QColor(255, 255, 255, 0));
+		p.setBrush(sheen);
+		p.drawRoundedRect(full, radius, radius);
+	}
 
 	auto edge = QLinearGradient(full.topLeft(), full.bottomLeft());
 	edge.setColorAt(0., st::glassBorderTopFg->c);

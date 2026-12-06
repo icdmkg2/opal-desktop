@@ -136,11 +136,17 @@ void TopControls::setGlassBackdrop(Ui::GlassBackdrop backdrop) {
 	if (_pinnedBar) {
 		_pinnedBar->setGlass(_glassBackdrop);
 	}
+	if (_translateBar) {
+		_translateBar->setGlass(_glassBackdrop);
+	}
 }
 
 void TopControls::updateGlass() {
 	if (_pinnedBar) {
 		_pinnedBar->updateGlass();
+	}
+	if (_translateBar) {
+		_translateBar->updateGlass();
 	}
 }
 
@@ -490,6 +496,9 @@ void TopControls::setupTranslateBar() {
 		applyHeightChangeWithTopMoved(was, this->height());
 	}, _translateBar->lifetime());
 
+	if (_glassBackdrop) {
+		_translateBar->setGlass(_glassBackdrop);
+	}
 	_translateBar->finishAnimating();
 }
 

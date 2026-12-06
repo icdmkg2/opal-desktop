@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_colors.h"
 #include "opal/opal_glass_panels.h"
 #include "opal/opal_palette.h"
+#include "opal/opal_history.h"
+#include "opal/opal_privacy.h"
 #include "ui/chat/chat_style_radius.h"
 
 #include "core/application.h"
@@ -17,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "ui/effects/glass_surface.h"
 #include "ui/userpic_roundness.h"
+#include "ui/widgets/scroll_area.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QJsonArray>
@@ -40,7 +43,7 @@ struct NumberEntry {
 	Range range;
 };
 
-const auto kOptions = std::array<OptionEntry, 58>{ {
+const auto kOptions = std::array<OptionEntry, 62>{ {
 	{ Option::GhostReadReceipts, u"ghost_read_receipts"_q },
 	{ Option::GhostTyping, u"ghost_typing"_q },
 	{ Option::GhostOnline, u"ghost_online"_q },
@@ -99,6 +102,10 @@ const auto kOptions = std::array<OptionEntry, 58>{ {
 	{ Option::FreeTranslation, u"free_translation"_q, true },
 	{ Option::FreeRepeat, u"free_repeat"_q, true },
 	{ Option::NotifyReactions, u"notify_reactions"_q, true },
+	{ Option::KeepOnDisk, u"keep_on_disk"_q, true },
+	{ Option::KeywordAlerts, u"keyword_alerts"_q, false },
+	{ Option::PrivacyBlur, u"privacy_blur"_q, false },
+	{ Option::SmoothScrolling, u"smooth_scrolling"_q, true },
 } };
 
 const auto kNumbers = std::array<NumberEntry, 13>{ {
@@ -383,6 +390,46 @@ QStringList FilterWords() {
 	return Instance().words().current();
 }
 
+rpl::producer<> MessageLookChanges() {
+	return rpl::make_producer<>([](const auto &consumer) {
+		auto lifetime = rpl::lifetime();
+		auto result = std::vector<rpl::producer<>>();
+		for (const auto option : {
+			Option::ShowSeconds,
+			Option::FullNumbers,
+			Option::HideShareButton,
+			Option::DisableSpoilers,
+			Option::HideReactions,
+			Option::HideEditedMark,
+			Option::HideStickerTime,
+			Option::EditedIcon,
+			Option::WidePosts,
+			Option::RemoveMessageTail,
+			Option::ReplyColors,
+			Option::ReplyEmoji,
+			Option::ReplyBackground,
+			Option::FilterZalgo,
+			Option::ShowForwardsCount,
+			Option::FilterWordsEnabled,
+		}) {
+			result.push_back(EnabledValue(option) | rpl::skip(1) | rpl::to_empty);
+		}
+		for (const auto number : {
+			Number::StickerSize,
+			Number::HiddenReactionsIn,
+		}) {
+			result.push_back(GetValue(number) | rpl::skip(1) | rpl::to_empty);
+		}
+		result.push_back(FilterWordsValue() | rpl::skip(1) | rpl::to_empty);
+		for (auto &producer : result) {
+			std::move(producer) | rpl::on_next([=] {
+				consumer.put_next({});
+			}, lifetime);
+		}
+		return lifetime;
+	});
+}
+
 rpl::producer<QStringList> FilterWordsValue() {
 	return Instance().words().value();
 }
@@ -429,6 +476,8 @@ void Start() {
 	StartColors();
 	StartGlassPanels();
 	StartCommandPalette();
+	StartKept();
+	StartGlobalHotkeys();
 	static auto lifetime = rpl::lifetime();
 	lifetime.destroy();
 	GetValue(Number::BubbleRadius) | rpl::on_next([](int value) {
@@ -439,6 +488,9 @@ void Start() {
 	GetValue(Number::BubbleRadius) | rpl::skip(1) | rpl::on_next([] {
 		// Chat styles rebuild their cached corners on palette changes.
 		style::NotifyPaletteChanged();
+	}, lifetime);
+	EnabledValue(Option::SmoothScrolling) | rpl::on_next([](bool value) {
+		Ui::ScrollArea::SetSmoothWheel(value);
 	}, lifetime);
 	GetValue(Number::AvatarRadius) | rpl::on_next([](int value) {
 		Ui::SetUserpicRoundness(value);

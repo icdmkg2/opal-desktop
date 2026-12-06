@@ -243,6 +243,24 @@ void AddIntroFieldFrame(not_null<QWidget*> field, QString label) {
 	});
 }
 
+namespace {
+
+// Headers are drawn for their full size and scaled down when a short
+// window gives them less room. Returns the full-size rect to paint in.
+QRect ScaleToHeader(QPainter &p, not_null<QWidget*> widget, int size) {
+	const auto side = std::min(widget->width(), widget->height());
+	if (side < size && side > 0) {
+		const auto k = side / float64(size);
+		p.translate(widget->width() / 2., widget->height() / 2.);
+		p.scale(k, k);
+		p.translate(-size / 2., -size / 2.);
+		return QRect(0, 0, size, size);
+	}
+	return widget->rect();
+}
+
+} // namespace
+
 object_ptr<Ui::RpWidget> CreateIntroLogo(QWidget *parent) {
 	auto result = object_ptr<Ui::RpWidget>(parent);
 	const auto raw = result.data();
@@ -260,7 +278,8 @@ object_ptr<Ui::RpWidget> CreateIntroLogo(QWidget *parent) {
 		auto p = QPainter(raw);
 		PainterHighQualityEnabler hq(p);
 		p.setRenderHint(QPainter::SmoothPixmapTransform);
-		PaintGlow(p, QRectF(raw->rect()), 1.);
+		const auto full = ScaleToHeader(p, raw, size);
+		PaintGlow(p, QRectF(full), 1.);
 
 		const auto side = S(76);
 		const auto ratio = style::DevicePixelRatio();
@@ -274,8 +293,8 @@ object_ptr<Ui::RpWidget> CreateIntroLogo(QWidget *parent) {
 			state->icon.setDevicePixelRatio(ratio);
 		}
 		const auto target = QRect(
-			(raw->width() - side) / 2,
-			(raw->height() - side) / 2,
+			(full.width() - side) / 2,
+			(full.height() - side) / 2,
 			side,
 			side);
 		// A soft shadow under the icon.
@@ -309,9 +328,11 @@ IntroMonkey CreateIntroMonkey(QWidget *parent) {
 	raw->paintRequest() | rpl::on_next([=] {
 		auto p = QPainter(raw);
 		PainterHighQualityEnabler hq(p);
-		PaintGlow(p, QRectF(raw->rect()), 0.8);
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		const auto full = ScaleToHeader(p, raw, size);
+		PaintGlow(p, QRectF(full), 0.8);
 		if (*icon) {
-			(*icon)->paintInCenter(p, raw->rect());
+			(*icon)->paintInCenter(p, full);
 		}
 	}, raw->lifetime());
 

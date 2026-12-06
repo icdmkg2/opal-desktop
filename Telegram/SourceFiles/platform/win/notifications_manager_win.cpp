@@ -760,8 +760,8 @@ void Manager::Private::handleActivation(const ToastActivation &activation) {
 		manager->notificationReacted(
 			id,
 			(index == 0)
-				? QString::fromUtf8("ð")
-				: QString::fromUtf8("â¤"));
+				? QString::fromUtf8("\xF0\x9F\x91\x8D")
+				: QString::fromUtf8("\xE2\x9D\xA4"));
 	} else {
 		manager->notificationActivated(id, {
 			.draft = std::move(text),
