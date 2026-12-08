@@ -124,16 +124,12 @@ PRIVATE
     desktop-app::external_auto_updates
     desktop-app::external_openssl
     desktop-app::external_openal
+    desktop-app::external_tinyasr
+    desktop-app::external_tinylid
     desktop-app::external_wallet_engine
     desktop-app::external_xxhash
     $<$<OR:$<CONFIG:Debug>,$<AND:$<CONFIG:Release>,$<BOOL:${TDESKTOP_RELEASE_TEST_HARNESS}>>>:desktop-app::external_webrtc>
 )
-
-if (TARGET desktop-app::external_tdesktop_rust)
-    target_link_libraries(Telegram PRIVATE desktop-app::external_tdesktop_rust)
-else()
-    target_compile_definitions(Telegram PRIVATE TDESKTOP_DISABLE_SPEECH_NATIVE)
-endif()
 
 if (NOT DESKTOP_APP_DISABLE_SWIFT6)
     telegram_add_apple_swift_runtime(Telegram)
@@ -1149,6 +1145,8 @@ PRIVATE
     history/view/controls/history_view_voice_live_text.h
     history/view/controls/history_view_voice_record_bar.cpp
     history/view/controls/history_view_voice_record_bar.h
+    history/view/controls/history_view_voice_record_keys.cpp
+    history/view/controls/history_view_voice_record_keys.h
     history/view/controls/history_view_webpage_processor.cpp
     history/view/controls/history_view_webpage_processor.h
     history/view/media/history_view_birthday_suggestion.cpp
@@ -2213,7 +2211,15 @@ PRIVATE
     opal/opal_calc.h
     opal/opal_confirm_send.cpp
     opal/opal_confirm_send.h
+    opal/opal_crypto.cpp
+    opal/opal_crypto.h
+    opal/opal_bulk.cpp
+    opal/opal_bulk.h
+    opal/opal_cloud.cpp
+    opal/opal_cloud.h
     opal/opal_colors.cpp
+    opal/opal_deep_stats.cpp
+    opal/opal_deep_stats.h
     opal/opal_colors.h
     opal/opal_glass_panels.cpp
     opal/opal_glass_panels.h
@@ -2221,6 +2227,8 @@ PRIVATE
     opal/opal_data.h
     opal/opal_snippets.cpp
     opal/opal_snippets.h
+    opal/opal_backup.cpp
+    opal/opal_backup.h
     opal/opal_bookmarks.cpp
     opal/opal_bookmarks.h
     opal/opal_palette.cpp
@@ -2229,6 +2237,8 @@ PRIVATE
     opal/opal_recurring.h
     opal/opal_updater.cpp
     opal/opal_updater.h
+    opal/opal_vault.cpp
+    opal/opal_vault.h
     opal/opal_welcome.cpp
     opal/opal_welcome.h
     opal/opal_chat_lock.cpp
@@ -2239,8 +2249,12 @@ PRIVATE
     opal/opal_chat_tabs.h
     opal/opal_chat_tools.cpp
     opal/opal_chat_tools.h
+    opal/opal_alerts.cpp
+    opal/opal_alerts.h
     opal/opal_aurora.cpp
     opal/opal_aurora.h
+    opal/opal_privacy.cpp
+    opal/opal_privacy.h
     opal/opal_history.cpp
     opal/opal_history.h
     opal/opal_ids.cpp
@@ -3123,7 +3137,7 @@ elseif (APPLE)
         COMMAND mkdir -p $<TARGET_FILE_DIR:Telegram>/../Resources
         COMMAND cp ${CMAKE_BINARY_DIR}/lib_ui.rcc $<TARGET_FILE_DIR:Telegram>/../Resources
         COMMAND cp ${CMAKE_BINARY_DIR}/lib_spellcheck.rcc $<TARGET_FILE_DIR:Telegram>/../Resources
-        COMMAND cp ${CMAKE_BINARY_DIR}/external_microtex_bundled.rcc $<TARGET_FILE_DIR:Telegram>/../Resources
+        COMMAND cp ${CMAKE_BINARY_DIR}/external_tmath.rcc $<TARGET_FILE_DIR:Telegram>/../Resources
     )
     if (NOT build_macstore AND NOT DESKTOP_APP_DISABLE_CRASH_REPORTS)
         if (DESKTOP_APP_USE_PACKAGED)

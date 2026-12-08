@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
 #include "styles/style_boxes.h"
+#include "styles/style_chat.h"
 #include "styles/style_layers.h"
 #include "styles/style_settings.h"
 
@@ -191,6 +192,118 @@ private:
 
 };
 
+// A tiny chat drawn with the live palette: a date pill, an incoming and an
+// outgoing bubble. It repaints whenever the palette changes.
+void AddMockChat(not_null<Ui::GenericBox*> box) {
+	const auto widget = box->addRow(
+		object_ptr<Ui::RpWidget>(box),
+		st::boxRowPadding + QMargins(0, 8, 0, 8));
+	const auto height = style::ConvertScale(150);
+	widget->resize(widget->width(), height);
+	style::PaletteChanged() | rpl::on_next([=] {
+		widget->update();
+	}, widget->lifetime());
+	widget->paintRequest() | rpl::on_next([=] {
+		auto p = QPainter(widget);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto width = widget->width();
+		const auto radius = style::ConvertScale(12);
+		const auto pad = style::ConvertScale(10);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::windowBgOver);
+		p.drawRoundedRect(QRect(0, 0, width, height), radius, radius);
+
+		const auto &font = st::normalFont;
+		const auto bubble = [&](
+				QString text,
+				QString time,
+				int top,
+				bool out) {
+			const auto timeWidth = font->width(time) + pad;
+			const auto textWidth = std::min(
+				font->width(text),
+				width * 2 / 3 - timeWidth - pad * 2);
+			const auto w = textWidth + timeWidth + pad * 2;
+			const auto h = font->height + pad * 2 - pad / 2;
+			const auto left = out ? (width - pad - w) : pad;
+			p.setPen(Qt::NoPen);
+			p.setBrush(out ? st::msgOutBg : st::msgInBg);
+			p.drawRoundedRect(QRect(left, top, w, h), radius, radius);
+			p.setFont(font);
+			p.setPen(out ? st::historyTextOutFg : st::historyTextInFg);
+			p.drawText(
+				left + pad,
+				top + pad - pad / 4 + font->ascent,
+				font->elided(text, textWidth));
+			p.setPen(out ? st::msgOutDateFg : st::msgInDateFg);
+			p.drawText(
+				left + pad + textWidth + pad,
+				top + pad - pad / 4 + font->ascent,
+				time);
+		};
+		const auto pill = u"Today"_q;
+		const auto pillWidth = font->width(pill) + pad * 2;
+		const auto pillHeight = font->height + pad / 2;
+		p.setBrush(st::msgServiceBg);
+		p.drawRoundedRect(
+			QRect((width - pillWidth) / 2, pad, pillWidth, pillHeight),
+			pillHeight / 2.,
+			pillHeight / 2.);
+		p.setPen(st::msgServiceFg);
+		p.setFont(font);
+		p.drawText(
+			(width - pillWidth) / 2 + pad,
+			pad + pad / 4 + font->ascent,
+			pill);
+		const auto step = font->height + pad * 2;
+		bubble(u"Did you try the new theme?"_q, u"21:04"_q,
+			pad * 2 + pillHeight, false);
+		bubble(u"Trying it right now, looks great"_q, u"21:05"_q,
+			pad * 2 + pillHeight + step, true);
+	}, widget->lifetime());
+}
+
+// Applies the theme for real, so the whole window behind the box is the
+// preview. Keep leaves it on; Cancel, Escape or closing the box put the
+// look from before the preview back.
+void ShowThemePreview(
+		not_null<Window::SessionController*> controller,
+		std::shared_ptr<QByteArray> previous,
+		Theme theme) {
+	const auto before = ExportTheme();
+	if (!ImportTheme(theme.json)) {
+		controller->showToast(u"This theme could not be read."_q);
+		return;
+	}
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		const auto kept = box->lifetime().make_state<bool>(false);
+		box->setTitle(rpl::single(u"Preview: %1"_q.arg(theme.name)));
+		box->setWidth(st::boxWideWidth);
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			rpl::single(theme.description.isEmpty()
+				? u"The whole window shows this theme now."_q
+				: theme.description),
+			st::boxDividerLabel));
+		AddMockChat(box);
+		box->addButton(rpl::single(u"Keep it"_q), [=] {
+			*kept = true;
+			if (previous->isEmpty()) {
+				*previous = before;
+			}
+			box->closeBox();
+			controller->showToast(u"%1 applied. Restore previous brings "
+				"your old look back."_q.arg(theme.name));
+		});
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+		box->boxClosing() | rpl::on_next([=] {
+			if (!*kept) {
+				ImportTheme(before);
+			}
+		}, box->lifetime());
+	}));
+}
+
 void AddThemeRow(
 		not_null<Ui::VerticalLayout*> list,
 		not_null<Window::SessionController*> controller,
@@ -198,13 +311,7 @@ void AddThemeRow(
 		Theme theme) {
 	const auto row = list->add(object_ptr<ThemeRow>(list, std::move(theme)));
 	row->setClickedCallback([=] {
-		if (previous->isEmpty()) {
-			*previous = ExportTheme();
-		}
-		controller->showToast(ImportTheme(row->theme().json)
-			? u"%1 applied. Restore previous brings your old look "
-				"back."_q.arg(row->theme().name)
-			: u"This theme could not be read."_q);
+		ShowThemePreview(controller, previous, row->theme());
 	});
 }
 

@@ -7,9 +7,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_history.h"
 #include "base/timer.h"
+#include "core/click_handler_types.h"
 #include "base/zlib_help.h"
 
 #include <QtCore/QBuffer>
+#include <QtCore/QFile>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QSaveFile>
 #include "main/session/session_show.h"
 #include "apiwrap.h"
 #include "core/file_utilities.h"
@@ -40,6 +46,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_settings.h"
 #include "opal/opal_text.h"
 #include "opal/opal_bookmarks.h"
+#include "opal/opal_vault.h"
 #include "ui/text/format_values.h"
 #include "ui/widgets/menu/menu_item_base.h"
 #include "ui/layers/generic_box.h"
@@ -57,12 +64,242 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Opal {
 namespace {
 
-struct Store {
-	base::flat_set<not_null<const HistoryItem*>> deleted;
-	base::flat_map<
-		not_null<const HistoryItem*>,
-		std::vector<EditEntry>> edits;
+constexpr auto kMaxKept = 5000;
+constexpr auto kSaveDelay = crl::time(2000);
+
+struct Key {
+	uint64 session = 0;
+	uint64 peer = 0;
+	int64 msg = 0;
+
+	friend inline auto operator<=>(const Key&, const Key&) = default;
+	friend inline bool operator==(const Key&, const Key&) = default;
 };
+
+[[nodiscard]] Key KeyFor(not_null<const HistoryItem*> item) {
+	const auto history = item->history();
+	return {
+		.session = history->session().userId().bare,
+		.peer = history->peer->id.value,
+		.msg = item->id.bare,
+	};
+}
+
+[[nodiscard]] QString KeptFilePath() {
+	return cWorkingDir() + u"tdata/opal_kept.json"_q;
+}
+
+[[nodiscard]] QJsonObject WriteText(const TextWithEntities &text) {
+	auto entities = QJsonArray();
+	for (const auto &entity : text.entities) {
+		entities.push_back(QJsonArray{
+			int(entity.type()),
+			entity.offset(),
+			entity.length(),
+			entity.data(),
+		});
+	}
+	auto result = QJsonObject();
+	result.insert(u"t"_q, text.text);
+	if (!entities.isEmpty()) {
+		result.insert(u"e"_q, entities);
+	}
+	return result;
+}
+
+[[nodiscard]] TextWithEntities ReadText(const QJsonObject &object) {
+	auto result = TextWithEntities{ object.value(u"t"_q).toString() };
+	const auto size = int(result.text.size());
+	for (const auto &value : object.value(u"e"_q).toArray()) {
+		const auto entity = value.toArray();
+		const auto offset = entity.at(1).toInt();
+		const auto length = entity.at(2).toInt();
+		if (offset < 0 || length <= 0 || offset + length > size) {
+			continue;
+		}
+		result.entities.push_back(EntityInText(
+			EntityType(entity.at(0).toInt()),
+			offset,
+			length,
+			entity.at(3).toString()));
+	}
+	return result;
+}
+
+class Store final {
+public:
+	Store();
+
+	[[nodiscard]] KeptRecord *find(const Key &key);
+	[[nodiscard]] KeptRecord &touch(
+		not_null<const HistoryItem*> item,
+		const Key &key);
+	[[nodiscard]] const base::flat_map<Key, KeptRecord> &records() const {
+		return _records;
+	}
+	void clear();
+	void changed();
+	void setOnDisk(bool onDisk);
+
+private:
+	void load();
+	void save();
+	void trim();
+
+	base::flat_map<Key, KeptRecord> _records;
+	base::Timer _saveTimer;
+	bool _onDisk = false;
+
+};
+
+Store::Store() : _saveTimer([=] { save(); }) {
+}
+
+KeptRecord *Store::find(const Key &key) {
+	const auto i = _records.find(key);
+	return (i != end(_records)) ? &i->second : nullptr;
+}
+
+KeptRecord &Store::touch(
+		not_null<const HistoryItem*> item,
+		const Key &key) {
+	auto &record = _records[key];
+	const auto peer = item->history()->peer;
+	record.peer = key.peer;
+	record.msg = key.msg;
+	record.chat = peer->isSelf() ? u"Saved Messages"_q : peer->name();
+	record.sender = item->from()->name();
+	record.date = item->date();
+	if (const auto media = item->media()) {
+		record.media = media->notificationText().text;
+	}
+	return record;
+}
+
+void Store::clear() {
+	_records.clear();
+	changed();
+}
+
+void Store::changed() {
+	trim();
+	if (_onDisk) {
+		_saveTimer.callOnce(kSaveDelay);
+	}
+}
+
+void Store::trim() {
+	if (_records.size() <= kMaxKept) {
+		return;
+	}
+	auto dates = std::vector<TimeId>();
+	dates.reserve(_records.size());
+	for (const auto &[key, record] : _records) {
+		dates.push_back(std::max(record.deletedAt, record.date));
+	}
+	const auto cut = dates.begin() + (dates.size() - kMaxKept);
+	std::nth_element(dates.begin(), cut, dates.end());
+	const auto oldest = *cut;
+	for (auto i = begin(_records); i != end(_records);) {
+		const auto when = std::max(i->second.deletedAt, i->second.date);
+		if (when < oldest && _records.size() > kMaxKept) {
+			i = _records.erase(i);
+		} else {
+			++i;
+		}
+	}
+}
+
+void Store::setOnDisk(bool onDisk) {
+	if (_onDisk == onDisk) {
+		return;
+	}
+	_onDisk = onDisk;
+	if (onDisk) {
+		load();
+		save();
+	} else {
+		_saveTimer.cancel();
+		QFile::remove(KeptFilePath());
+	}
+}
+
+void Store::load() {
+	auto file = QFile(KeptFilePath());
+	if (!file.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto list = QJsonDocument::fromJson(file.readAll()).array();
+	for (const auto &value : list) {
+		const auto object = value.toObject();
+		const auto key = Key{
+			.session = uint64(object.value(u"s"_q).toString().toULongLong()),
+			.peer = uint64(object.value(u"p"_q).toString().toULongLong()),
+			.msg = object.value(u"m"_q).toString().toLongLong(),
+		};
+		if (!key.session || !key.peer || _records.contains(key)) {
+			continue;
+		}
+		auto record = KeptRecord{
+			.peer = key.peer,
+			.msg = key.msg,
+			.chat = object.value(u"chat"_q).toString(),
+			.sender = object.value(u"from"_q).toString(),
+			.media = object.value(u"media"_q).toString(),
+			.date = TimeId(object.value(u"date"_q).toInteger()),
+			.deletedAt = TimeId(object.value(u"deleted"_q).toInteger()),
+			.text = ReadText(object.value(u"text"_q).toObject()),
+			.deleted = object.value(u"deleted"_q).toInteger() > 0,
+		};
+		for (const auto &edit : object.value(u"edits"_q).toArray()) {
+			const auto entry = edit.toObject();
+			record.edits.push_back({
+				.date = TimeId(entry.value(u"date"_q).toInteger()),
+				.text = ReadText(entry),
+			});
+		}
+		_records.emplace(key, std::move(record));
+	}
+	trim();
+}
+
+void Store::save() {
+	if (!_onDisk) {
+		return;
+	}
+	auto list = QJsonArray();
+	for (const auto &[key, record] : _records) {
+		auto object = QJsonObject();
+		object.insert(u"s"_q, QString::number(key.session));
+		object.insert(u"p"_q, QString::number(key.peer));
+		object.insert(u"m"_q, QString::number(key.msg));
+		object.insert(u"chat"_q, record.chat);
+		object.insert(u"from"_q, record.sender);
+		if (!record.media.isEmpty()) {
+			object.insert(u"media"_q, record.media);
+		}
+		object.insert(u"date"_q, qint64(record.date));
+		if (record.deleted) {
+			object.insert(u"deleted"_q, qint64(record.deletedAt));
+			object.insert(u"text"_q, WriteText(record.text));
+		}
+		if (!record.edits.empty()) {
+			auto edits = QJsonArray();
+			for (const auto &entry : record.edits) {
+				auto edit = WriteText(entry.text);
+				edit.insert(u"date"_q, qint64(entry.date));
+				edits.push_back(edit);
+			}
+			object.insert(u"edits"_q, edits);
+		}
+		list.push_back(object);
+	}
+	auto file = QSaveFile(KeptFilePath());
+	if (file.open(QIODevice::WriteOnly)) {
+		file.write(QJsonDocument(list).toJson(QJsonDocument::Compact));
+		file.commit();
+	}
+}
 
 [[nodiscard]] Store &Instance() {
 	static auto result = Store();
@@ -290,50 +527,98 @@ void FilterMessageMenu(not_null<Ui::PopupMenu*> menu) {
 }
 
 void MarkDeleted(not_null<const HistoryItem*> item) {
-	Instance().deleted.emplace(item);
+	auto &store = Instance();
+	auto &record = store.touch(item, KeyFor(item));
+	record.deleted = true;
+	record.deletedAt = base::unixtime::now();
+	record.text = item->originalText();
+	store.changed();
 }
 
 bool IsDeleted(not_null<const HistoryItem*> item) {
-	return Instance().deleted.contains(item);
+	if (!item->isRegular()) {
+		return false;
+	}
+	const auto record = Instance().find(KeyFor(item));
+	return record && record->deleted;
 }
 
 void RecordEdit(
 		not_null<const HistoryItem*> item,
 		TimeId date,
 		TextWithEntities text) {
-	auto &list = Instance().edits[item];
+	auto &store = Instance();
+	auto &list = store.touch(item, KeyFor(item)).edits;
 	if (!list.empty() && list.back().text == text) {
 		return;
 	}
 	list.push_back({ date, std::move(text) });
+	store.changed();
 }
 
 const std::vector<EditEntry> *EditHistory(
 		not_null<const HistoryItem*> item) {
-	const auto &edits = Instance().edits;
-	const auto i = edits.find(item);
-	return (i != end(edits) && !i->second.empty()) ? &i->second : nullptr;
-}
-
-void ForgetItem(not_null<const HistoryItem*> item) {
-	auto &store = Instance();
-	store.deleted.remove(item);
-	store.edits.remove(item);
-}
-
-std::vector<not_null<const HistoryItem*>> KeptItems() {
-	const auto &store = Instance();
-	auto result = std::vector<not_null<const HistoryItem*>>();
-	result.reserve(store.deleted.size() + store.edits.size());
-	for (const auto &item : store.deleted) {
-		result.push_back(item);
+	if (!item->isRegular()) {
+		return nullptr;
 	}
-	for (const auto &[item, list] : store.edits) {
-		if (!list.empty() && !store.deleted.contains(item)) {
-			result.push_back(item);
+	const auto record = Instance().find(KeyFor(item));
+	return (record && !record->edits.empty()) ? &record->edits : nullptr;
+}
+
+ClickHandlerPtr EditHistoryLink(not_null<const HistoryItem*> item) {
+	// The same handler for a message, so a press and its release match.
+	static auto links = base::flat_map<FullMsgId, ClickHandlerPtr>();
+	const auto id = item->fullId();
+	if (const auto i = links.find(id); i != end(links)) {
+		return i->second;
+	}
+	const auto session = &item->history()->session();
+	auto result = std::make_shared<LambdaClickHandler>([=](
+			ClickContext context) {
+		const auto my = context.other.value<ClickHandlerContext>();
+		const auto controller = my.sessionWindow.get();
+		const auto item = session->data().message(id);
+		if (!controller || !item) {
+			return;
+		}
+		if (const auto history = EditHistory(item)) {
+			const auto edited = item->Get<HistoryMessageEdited>();
+			ShowEditHistoryBox(
+				controller,
+				*history,
+				edited ? edited->date : item->date(),
+				item->originalText());
+		}
+	});
+	links.emplace(id, result);
+	return result;
+}
+
+std::vector<KeptRecord> KeptRecords(not_null<Main::Session*> session) {
+	const auto id = session->userId().bare;
+	auto result = std::vector<KeptRecord>();
+	for (const auto &[key, record] : Instance().records()) {
+		if (key.session == id && (record.deleted || !record.edits.empty())) {
+			result.push_back(record);
 		}
 	}
 	return result;
+}
+
+int KeptCount() {
+	return int(Instance().records().size());
+}
+
+void ClearKept() {
+	Instance().clear();
+}
+
+void StartKept() {
+	static auto lifetime = rpl::lifetime();
+	lifetime.destroy();
+	EnabledValue(Option::KeepOnDisk) | rpl::on_next([](bool onDisk) {
+		Instance().setOnDisk(onDisk);
+	}, lifetime);
 }
 
 namespace {
@@ -563,6 +848,17 @@ void AddMessageMenuActions(
 					: u"Bookmarked. Find it in the main menu."_q);
 			},
 			bookmarked ? &st::menuIconUnfave : &st::menuIconFave);
+		const auto vaulted = IsInVault(item);
+		menu->addAction(
+			vaulted ? u"Remove from vault"_q : u"Save to vault"_q,
+			[=] {
+				ToggleVault(item);
+				controller->showToast(vaulted
+					? u"Removed from the vault."_q
+					: u"Saved to the vault. A copy stays there, encrypted, "
+						"even if the message is deleted."_q);
+			},
+			&st::menuIconLock);
 		menu->addAction(u"Remind me"_q, [=] {
 			ShowReminderBox(controller, item);
 		}, &st::menuIconSchedule);

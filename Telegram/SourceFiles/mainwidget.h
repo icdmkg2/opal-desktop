@@ -224,6 +224,9 @@ public:
 	void closeFirstSection(anim::type animated);
 	[[nodiscard]] Window::SectionWidget *firstSection() const;
 
+	// Opal: messages selected in the open chat (classic history only).
+	[[nodiscard]] MessageIdsList opalSelectedItems() const;
+
 	bool notify_switchInlineBotButtonReceived(const QString &query, UserData *samePeerBot, MsgId samePeerReplyTo);
 
 	using FloatDelegate::floatPlayerAreaUpdated;

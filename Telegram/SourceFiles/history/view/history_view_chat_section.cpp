@@ -161,6 +161,8 @@ enum class SendPermission {
 constexpr auto kShowMembersDropdownTimeoutMs = 300;
 constexpr auto kScrollToVoiceAfterScrolledMs = crl::time(1000);
 constexpr auto kGlassBackdropScale = 4;
+// While not scrolling, only animations under the glass change it.
+constexpr auto kGlassContentRefresh = crl::time(120);
 constexpr auto kPsaAboutPrefix = "cloud_lng_about_psa_";
 
 [[nodiscard]] bool CanSendResolved(
@@ -350,6 +352,10 @@ void ChatMemento::setupTopicViewer() {
 			}
 		}, _lifetime);
 	}
+}
+
+MessageIdsList ChatWidget::opalActionIds() const {
+	return _inner ? _inner->opalActionIds() : MessageIdsList();
 }
 
 ChatWidget::ChatWidget(
@@ -1063,6 +1069,16 @@ ChatWidget::ChatWidget(
 			}
 		}, lifetime());
 	}
+
+	session().changes().localDraftAdditions(
+	) | rpl::filter([=](const Data::LocalDraftAddition &addition) {
+		const auto own = _composeControls->replyingToMessage();
+		return (addition.thread.get()
+			== _history->threadFor(own.topicRootId, own.monoforumPeerId));
+	}) | rpl::on_next([=](const Data::LocalDraftAddition &addition) {
+		_composeControls->applyLocalDraftAddition(addition);
+		refreshSuggestFromDraft();
+	}, lifetime());
 
 	if (mode() == Mode::History) {
 		using HistoryUpdateFlag = Data::HistoryUpdate::Flag;
@@ -2519,6 +2535,9 @@ void ChatWidget::send() {
 
 void ChatWidget::sendVoice(const ComposeControls::VoiceToSend &data) {
 	const auto withPaymentApproved = [=](int approved) {
+		if (data.outdated && data.outdated()) {
+			return;
+		}
 		auto copy = data;
 		copy.options.starsApproved = approved;
 		sendVoice(copy);
@@ -4728,7 +4747,7 @@ QImage ChatWidget::glassBackdrop(
 	auto &cache = _glassCache[top ? 0 : 1];
 	const auto scrollTop = _scroll->scrollTop();
 	const auto blur = Opal::Get(Opal::Number::BlurRadius);
-	const auto frame = crl::now() / 16;
+	const auto frame = crl::now() / kGlassContentRefresh;
 	const auto fresh = !cache.image.isNull()
 		&& (cache.scrollTop == scrollTop)
 		&& (cache.blur == blur)

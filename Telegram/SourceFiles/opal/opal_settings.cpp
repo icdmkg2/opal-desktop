@@ -8,24 +8,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_settings.h"
 #include "opal/opal_iconpacks.h"
 #include "opal/opal_colors.h"
+#include "opal/opal_crypto.h"
 #include "opal/opal_glass_panels.h"
 #include "opal/opal_palette.h"
 #include "opal/opal_history.h"
 #include "opal/opal_privacy.h"
 #include "ui/chat/chat_style_radius.h"
 
+#include "base/timer.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "tray.h"
+#include "window/themes/window_theme.h"
 
 #include "ui/effects/glass_surface.h"
 #include "ui/userpic_roundness.h"
 #include "ui/widgets/scroll_area.h"
+
+#include "styles/style_chat.h"
+#include "styles/style_dialogs.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QSaveFile>
+#include <QtCore/QTime>
 
 namespace Opal {
 namespace {
@@ -43,7 +51,7 @@ struct NumberEntry {
 	Range range;
 };
 
-const auto kOptions = std::array<OptionEntry, 62>{ {
+const auto kOptions = std::array<OptionEntry, 64>{ {
 	{ Option::GhostReadReceipts, u"ghost_read_receipts"_q },
 	{ Option::GhostTyping, u"ghost_typing"_q },
 	{ Option::GhostOnline, u"ghost_online"_q },
@@ -106,9 +114,11 @@ const auto kOptions = std::array<OptionEntry, 62>{ {
 	{ Option::KeywordAlerts, u"keyword_alerts"_q, false },
 	{ Option::PrivacyBlur, u"privacy_blur"_q, false },
 	{ Option::SmoothScrolling, u"smooth_scrolling"_q, true },
+	{ Option::NightSchedule, u"night_schedule"_q, false },
+	{ Option::CompactDensity, u"compact_density"_q, false },
 } };
 
-const auto kNumbers = std::array<NumberEntry, 14>{ {
+const auto kNumbers = std::array<NumberEntry, 16>{ {
 	{ Number::AvatarRadius, u"avatar_radius"_q, 50, { 0, 50 } },
 	{ Number::StickerSize, u"sticker_size"_q, 100, { 50, 150 } },
 	{ Number::BlurRadius, u"blur_radius"_q, 6, { 1, 16 } },
@@ -123,6 +133,8 @@ const auto kNumbers = std::array<NumberEntry, 14>{ {
 	{ Number::BubbleRadius, u"bubble_radius"_q, 18, { 0, 24 } },
 	{ Number::VideoSpeed, u"video_speed"_q, 0, { 0, 5 } },
 	{ Number::OutgoingTranslateTo, u"outgoing_translate_to"_q, 0, { 0, 9999 } },
+	{ Number::NightFrom, u"night_from"_q, 21 * 60, { 0, 24 * 60 - 1 } },
+	{ Number::NightTo, u"night_to"_q, 7 * 60, { 0, 24 * 60 - 1 } },
 } };
 
 constexpr auto kVoiceSpeeds = std::array<float64, 6>{
@@ -412,6 +424,7 @@ rpl::producer<> MessageLookChanges() {
 			Option::FilterZalgo,
 			Option::ShowForwardsCount,
 			Option::FilterWordsEnabled,
+			Option::CompactDensity,
 		}) {
 			result.push_back(EnabledValue(option) | rpl::skip(1) | rpl::to_empty);
 		}
@@ -472,7 +485,98 @@ int VoiceSpeedsCount() {
 	return int(kVoiceSpeeds.size());
 }
 
+bool NightScheduledNow() {
+	const auto from = Get(Number::NightFrom);
+	const auto to = Get(Number::NightTo);
+	const auto time = QTime::currentTime();
+	const auto now = time.hour() * 60 + time.minute();
+	if (from == to) {
+		return false;
+	}
+	return (from < to)
+		? (now >= from && now < to)
+		: (now >= from || now < to);
+}
+
+namespace {
+
+// Compact density rewrites the default chat row and the message margin in
+// place. Those style objects are not const (only their st:: references
+// are), and Opal::Start() runs right after style::StartManager().
+void ApplyDensity(bool compact) {
+	static const auto row = st::defaultDialogRow;
+	static const auto margin = st::msgMargin;
+	auto &r = const_cast<style::DialogRow&>(st::defaultDialogRow);
+	auto &m = const_cast<style::margins&>(st::msgMargin);
+	if (!compact) {
+		r = row;
+		m = margin;
+		return;
+	}
+	const auto px = [](int value) { return style::ConvertScale(value); };
+	r.height = px(56);
+	r.padding = style::margins(
+		row.padding.left(),
+		px(7),
+		row.padding.right(),
+		px(7));
+	r.photoSize = px(42);
+	r.nameLeft = r.textLeft = row.padding.left() + r.photoSize + px(12);
+	r.nameTop = px(8);
+	r.textTop = px(29);
+	m = style::margins(margin.left(), px(3), margin.right(), px(1));
+}
+
+// Acts only when the scheduled state flips (or the schedule is turned on),
+// so a manual night mode toggle sticks until the next boundary.
+void StartNightSchedule(rpl::lifetime &lifetime) {
+	struct State {
+		base::Timer timer;
+		base::Timer first;
+		std::optional<bool> last;
+	};
+	const auto state = lifetime.make_state<State>();
+	const auto check = [=](bool force) {
+		if (!Enabled(Option::NightSchedule)) {
+			state->last = std::nullopt;
+			return;
+		}
+		const auto night = NightScheduledNow();
+		if (!force && state->last == night) {
+			return;
+		}
+		state->last = night;
+		if (Window::Theme::IsNightMode() != night) {
+			Window::Theme::ToggleNightMode();
+			Window::Theme::KeepApplied();
+		}
+	};
+	state->timer.setCallback([=] { check(false); });
+	state->timer.callEach(30 * crl::time(1000));
+	rpl::merge(
+		EnabledValue(Option::NightSchedule) | rpl::skip(1) | rpl::to_empty,
+		GetValue(Number::NightFrom) | rpl::skip(1) | rpl::to_empty,
+		GetValue(Number::NightTo) | rpl::skip(1) | rpl::to_empty
+	) | rpl::on_next([=] {
+		if (Enabled(Option::NightSchedule)
+			&& Core::App().settings().systemDarkModeEnabled()) {
+			// Following the OS would fight the schedule.
+			Core::App().settings().setSystemDarkModeEnabled(false);
+			Core::App().saveSettingsDelayed();
+		}
+		check(true);
+	}, lifetime);
+	// The theme is ready a moment after start.
+	state->first.setCallback([=] { check(true); });
+	state->first.callOnce(3 * crl::time(1000));
+}
+
+} // namespace
+
 void Start() {
+	if (!Crypto::SelfTest()) {
+		LOG(("Opal Error: crypto self test failed."));
+	}
 	StartIconPacks();
 	StartColors();
 	StartGlassPanels();
@@ -505,6 +609,19 @@ void Start() {
 	}, lifetime);
 	EnabledValue(Option::GlassEnabled) | rpl::on_next([](bool value) {
 		Ui::SetGlassEnabled(value);
+	}, lifetime);
+	// Before any chat list or chat subscribes to MessageLookChanges().
+	EnabledValue(Option::CompactDensity) | rpl::on_next([](bool compact) {
+		ApplyDensity(compact);
+	}, lifetime);
+	StartNightSchedule(lifetime);
+	// Wherever AMOLED is switched (settings, the welcome tour, the command
+	// palette, a theme from the store), swap the night palette right away.
+	EnabledValue(Option::AmoledBlack) | rpl::skip(1) | rpl::on_next([] {
+		if (Window::Theme::IsNightMode()) {
+			Window::Theme::Apply(Window::Theme::NightThemePath());
+			Window::Theme::KeepApplied();
+		}
 	}, lifetime);
 }
 

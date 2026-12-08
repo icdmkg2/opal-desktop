@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_chat_tools.h"
 
 #include "apiwrap.h"
+#include "opal/opal_deep_stats.h"
 #include "data/data_chat_filters.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
@@ -255,6 +256,10 @@ void ShowChatStatsBox(
 				right->moveToRight(0, 0, width);
 			}, line->lifetime());
 		}
+		box->addLeftButton(rpl::single(u"Deep stats"_q), [=] {
+			box->closeBox();
+			ShowDeepStatsBox(controller, peer);
+		});
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 
 		const auto session = &peer->session();

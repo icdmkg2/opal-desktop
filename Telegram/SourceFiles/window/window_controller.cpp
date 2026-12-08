@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "opal/opal_recurring.h"
 #include "opal/opal_updater.h"
+#include "opal/opal_cloud.h"
 #include "opal/opal_welcome.h"
 
 #include "api/api_updates.h"
@@ -213,6 +214,7 @@ void Controller::showAccount(
 			widget()->setInnerFocus();
 
 			Opal::ScheduleWelcome(_sessionController.get());
+			Opal::StartCloud(_sessionController.get());
 			Opal::ScheduleUpdateCheck(_sessionController.get());
 			Opal::StartRecurring(_sessionController.get());
 
@@ -233,9 +235,7 @@ void Controller::showAccount(
 			setupIntro(
 				accountBeforeIntro.get(),
 				std::move(oldContentCache));
-#ifdef Q_OS_MACOS
 			_widget.updateTitle();
-#endif // Q_OS_MACOS
 			_widget.updateGlobalMenu();
 		}
 

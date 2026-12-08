@@ -4129,6 +4129,17 @@ MessageIdsList ListWidget::getSelectedIds() const {
 	return collectSelectedIds();
 }
 
+MessageIdsList ListWidget::opalActionIds() const {
+	auto result = collectSelectedIds();
+	if (result.empty()
+		&& _selectedTextItem
+		&& _selectedTextItem->isRegular()
+		&& !_selectedTextItem->isService()) {
+		result.push_back(_selectedTextItem->fullId());
+	}
+	return result;
+}
+
 SelectedItems ListWidget::getSelectedItems() const {
 	return collectSelectedItems();
 }

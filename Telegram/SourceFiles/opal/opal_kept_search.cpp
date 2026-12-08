@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_history.h"
+#include "opal/opal_settings.h"
 
 #include "base/unixtime.h"
 #include "data/data_peer.h"
@@ -30,7 +31,7 @@ namespace {
 constexpr auto kMaxResults = 100;
 
 struct Found {
-	not_null<const HistoryItem*> item;
+	KeptRecord record;
 	QString label;
 	QString snippet;
 	TimeId date = 0;
@@ -55,19 +56,22 @@ struct Found {
 		const QString &query) {
 	auto result = std::vector<Found>();
 	const auto words = query.trimmed();
-	for (const auto &item : KeptItems()) {
-		if (&item->history()->session() != session) {
-			continue;
-		}
-		const auto deleted = IsDeleted(item);
+	for (auto &record : KeptRecords(session)) {
 		auto texts = std::vector<std::pair<QString, QString>>();
-		texts.emplace_back(
-			item->originalText().text,
-			deleted ? u"Deleted"_q : u"Edited, now"_q);
-		if (const auto edits = EditHistory(item)) {
-			for (const auto &entry : *edits) {
-				texts.emplace_back(entry.text.text, u"Edited, before"_q);
+		if (record.deleted) {
+			texts.emplace_back(
+				record.text.text.isEmpty() ? record.media : record.text.text,
+				u"Deleted"_q);
+		} else {
+			const auto item = session->data().message(
+				PeerId(record.peer),
+				MsgId(record.msg));
+			if (item) {
+				texts.emplace_back(item->originalText().text, u"Edited, now"_q);
 			}
+		}
+		for (const auto &entry : record.edits) {
+			texts.emplace_back(entry.text.text, u"Edited, before"_q);
 		}
 		for (const auto &[text, kind] : texts) {
 			const auto position = words.isEmpty()
@@ -76,13 +80,12 @@ struct Found {
 			if (position < 0 || text.isEmpty()) {
 				continue;
 			}
+			const auto date = std::max(record.date, record.deletedAt);
 			result.push_back({
-				.item = item,
-				.label = (item->history()->peer->isSelf()
-					? u"Saved Messages"_q
-					: item->history()->peer->name()) + u" \u00B7 "_q + kind,
+				.record = record,
+				.label = record.chat + u" \u00B7 "_q + kind,
 				.snippet = Snippet(text, position, words.size()),
-				.date = item->date(),
+				.date = date,
 			});
 			break;
 		}
@@ -92,6 +95,50 @@ struct Found {
 		result.erase(result.begin() + kMaxResults, result.end());
 	}
 	return result;
+}
+
+void ShowKeptRecordBox(
+		not_null<Window::SessionController*> controller,
+		KeptRecord record) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(u"Deleted message"_q));
+		box->setWidth(st::boxWideWidth);
+		const auto date = [](TimeId value) {
+			return langDateTimeFull(base::unixtime::parse(value));
+		};
+		auto details = record.chat;
+		if (!record.sender.isEmpty() && record.sender != record.chat) {
+			details += u" \u00B7 "_q + record.sender;
+		}
+		details += u"\nSent "_q + date(record.date);
+		if (record.deletedAt) {
+			details += u"\nDeleted "_q + date(record.deletedAt);
+		}
+		if (!record.media.isEmpty()) {
+			details += u"\n"_q + record.media;
+		}
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			rpl::single(details),
+			st::boxDividerLabel));
+		const auto label = box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			rpl::single(record.text.empty()
+				? TextWithEntities{ u"(no text)"_q }
+				: record.text),
+			st::boxLabel));
+		label->setSelectable(true);
+		const auto session = &controller->session();
+		box->addButton(rpl::single(u"Open chat"_q), [=] {
+			const auto history = session->data().historyLoaded(
+				PeerId(record.peer));
+			box->closeBox();
+			if (history) {
+				controller->showPeerHistory(history);
+			}
+		});
+		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+	}));
 }
 
 class FoundRow final : public Ui::RippleButton {
@@ -165,24 +212,26 @@ void ShowKeptSearchBox(not_null<Window::SessionController*> controller) {
 			status->setText(found.empty()
 				? (query.trimmed().isEmpty()
 					? u"Nothing kept yet. Deleted messages and old texts of "
-						"edited ones are kept while Opal runs, in chats you "
-						"had open or loaded."_q
+						"edited ones are kept from chats Opal has loaded."_q
 					: u"No kept message has this text."_q)
+				: Enabled(Option::KeepOnDisk)
+				? u"Saved on this computer, so they survive a restart."_q
 				: u"Kept while Opal runs; they are gone after a "
 					"restart."_q);
 			for (const auto &entry : found) {
 				const auto row = list->add(object_ptr<FoundRow>(list, entry));
-				const auto item = entry.item;
-				const auto weak = base::make_weak(item->history());
-				const auto id = item->fullId();
+				const auto record = entry.record;
 				row->setClickedCallback([=] {
-					const auto history = weak.get();
-					const auto now = history
-						? history->owner().message(id)
-						: nullptr;
+					const auto peer = PeerId(record.peer);
+					const auto now = session->data().message(
+						peer,
+						MsgId(record.msg));
+					const auto history = session->data().historyLoaded(peer);
 					box->closeBox();
 					if (now) {
 						controller->showMessage(now);
+					} else if (record.deleted) {
+						ShowKeptRecordBox(controller, record);
 					} else if (history) {
 						controller->showPeerHistory(history);
 					}

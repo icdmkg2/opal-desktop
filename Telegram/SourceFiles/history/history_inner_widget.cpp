@@ -5394,6 +5394,17 @@ bool HistoryInner::hasSelectedItems() const {
 	return !_selected.empty();
 }
 
+MessageIdsList HistoryInner::opalActionItems() const {
+	auto result = getSelectedItems();
+	if (result.empty()
+		&& _selectedTextItem
+		&& _selectedTextItem->isRegular()
+		&& !_selectedTextItem->isService()) {
+		result.push_back(_selectedTextItem->fullId());
+	}
+	return result;
+}
+
 MessageIdsList HistoryInner::getSelectedItems() const {
 	using namespace ranges;
 

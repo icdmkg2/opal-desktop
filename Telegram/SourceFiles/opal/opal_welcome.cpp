@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_colors.h"
 #include "opal/opal_data.h"
 #include "opal/opal_settings.h"
+#include "opal/opal_version.h"
 #include "settings/sections/settings_opal.h"
 #include "ui/effects/animations.h"
 #include "ui/layers/generic_box.h"
@@ -63,6 +64,8 @@ constexpr auto kGhostOptions = std::array{
 	Option::GhostStories,
 };
 
+const auto kLastSeenKey = u"last_seen_version"_q;
+
 [[nodiscard]] QString Key() {
 	return u"welcome_version"_q;
 }
@@ -83,6 +86,7 @@ struct Feature {
 	bool shy = false; // The monkey hides its eyes over it (or when on).
 	Fn<bool()> on; // Set for switches.
 	Fn<void()> toggle;
+	bool needsNight = false; // Turning it on switches to night mode.
 };
 
 struct Page {
@@ -127,6 +131,12 @@ struct Page {
 			SetEnabled(option, value);
 		}
 	};
+	auto amoled = Switch(
+		&st::menuIconNightMode,
+		u"AMOLED black"_q,
+		u"Pure black night mode, switches to night if needed."_q,
+		Option::AmoledBlack);
+	amoled.needsNight = true;
 	const auto info = [](
 			const style::icon &icon,
 			QString title,
@@ -257,13 +267,71 @@ struct Page {
 					u"Animated aurora"_q,
 					u"Moving light behind the chat wallpaper."_q,
 					Option::AnimatedAurora),
-				Switch(
-					&st::menuIconNightMode,
-					u"AMOLED black"_q,
-					u"Pure black backgrounds in night mode."_q,
-					Option::AmoledBlack),
+				amoled,
 			},
 			.monkey = true,
+		},
+	};
+}
+
+// Shown once after an update to this version, never on a fresh install.
+constexpr auto kWhatsNewFor = "1.2";
+
+[[nodiscard]] std::vector<Page> WhatsNewPages() {
+	const auto info = [](
+			const style::icon &icon,
+			QString title,
+			QString text) {
+		return Feature{ .icon = &icon, .title = title, .text = text };
+	};
+	return {
+		{
+			.sticker = u"greeting"_q,
+			.title = u"What's new in Opal 1.2"_q,
+			.subtitle = u"Keep what matters, safely, wherever you are."_q,
+			.features = {
+				info(st::menuIconLock, u"Message vault"_q,
+					u"Save any message to an encrypted copy on this PC."_q),
+				info(st::menuIconShare, u"Cloud backup"_q,
+					u"End-to-end encrypted, log in with Telegram."_q),
+				info(st::menuIconStealth, u"Ghost mode per chat"_q,
+					u"Pick reads, typing or stories, or exempt a chat."_q),
+				info(st::menuIconExport, u"Backup files"_q,
+					u"Everything Opal keeps in one file, with a password."_q),
+			},
+		},
+		{
+			.sticker = u"search"_q,
+			.title = u"Get more done"_q,
+			.subtitle = u"Ctrl+K knows about your selection now."_q,
+			.features = {
+				info(st::menuIconForward, u"Act on selected messages"_q,
+					u"Forward, translate, copy or vault from the palette."_q),
+				info(st::menuIconSelect, u"Select chats"_q,
+					u"Mute, archive, read or file many chats at once."_q),
+				info(st::menuIconStats, u"Deep stats"_q,
+					u"When people write, top words, reply times."_q),
+				info(st::menuIconPalette, u"Theme preview"_q,
+					u"Try a store theme before keeping it."_q),
+			},
+		},
+		{
+			.icon = &st::menuIconNightMode,
+			.sticker = u"palette"_q,
+			.title = u"Your look, your hours"_q,
+			.subtitle = u"Turn these on now or later in Opal Preferences."_q,
+			.features = {
+				Switch(
+					&st::menuIconSchedule,
+					u"Night mode on a schedule"_q,
+					u"Dark from 21:00 to 07:00, times are adjustable."_q,
+					Option::NightSchedule),
+				Switch(
+					&st::menuIconChats,
+					u"Compact density"_q,
+					u"Shorter chat rows and tighter messages."_q,
+					Option::CompactDensity),
+			},
 		},
 	};
 }
@@ -289,6 +357,8 @@ class Tour final : public Ui::RpWidget {
 public:
 	Tour(
 		QWidget *parent,
+		std::vector<Page> pages,
+		bool whatsNew,
 		Fn<void()> close,
 		Fn<void()> preferences,
 		Fn<void()> toggleNight);
@@ -340,6 +410,7 @@ private:
 	void paintFooter(QPainter &p, float64 position);
 
 	const std::vector<Page> _pages;
+	const bool _whatsNew = false;
 	const Fn<void()> _close;
 	const Fn<void()> _preferences;
 	const Fn<void()> _toggleNight;
@@ -355,11 +426,14 @@ private:
 
 Tour::Tour(
 	QWidget *parent,
+	std::vector<Page> pages,
+	bool whatsNew,
 	Fn<void()> close,
 	Fn<void()> preferences,
 	Fn<void()> toggleNight)
 : RpWidget(parent)
-, _pages(Pages())
+, _pages(std::move(pages))
+, _whatsNew(whatsNew)
 , _close(std::move(close))
 , _preferences(std::move(preferences))
 , _toggleNight(std::move(toggleNight))
@@ -389,10 +463,10 @@ bool Tour::last() const {
 }
 
 QString Tour::primaryText() const {
-	return !_page
-		? u"Take the tour"_q
-		: last()
+	return last()
 		? u"Start messaging"_q
+		: !_page
+		? (_whatsNew ? u"Show me"_q : u"Take the tour"_q)
 		: u"Next"_q;
 }
 
@@ -534,6 +608,13 @@ void Tour::activate(int id) {
 		const auto &feature = page.features[id - kToggle];
 		if (feature.toggle) {
 			feature.toggle();
+			if (feature.needsNight
+				&& feature.on
+				&& feature.on()
+				&& !Window::Theme::IsNightMode()) {
+				// AMOLED only changes the night palette, so show it.
+				_toggleNight();
+			}
 			if (page.monkey) {
 				updateMonkey();
 			} else {
@@ -1189,7 +1270,8 @@ void Tour::paintEvent(QPaintEvent *e) {
 
 void WelcomeBox(
 		not_null<Ui::GenericBox*> box,
-		not_null<Window::SessionController*> controller) {
+		not_null<Window::SessionController*> controller,
+		bool whatsNew) {
 	static auto boxStyle = std::optional<style::Box>();
 	if (!boxStyle) {
 		// No button row: the tour paints its own footer.
@@ -1204,6 +1286,8 @@ void WelcomeBox(
 	const auto tour = box->addRow(
 		object_ptr<Tour>(
 			box,
+			whatsNew ? WhatsNewPages() : Pages(),
+			whatsNew,
 			[=] { box->closeBox(); },
 			[=] {
 				if (const auto strong = weak.get()) {
@@ -1227,11 +1311,24 @@ void WelcomeBox(
 } // namespace
 
 void ShowWelcome(not_null<Window::SessionController*> controller) {
-	controller->show(Box(WelcomeBox, controller));
+	controller->show(Box(WelcomeBox, controller, false));
+}
+
+void ShowWhatsNew(not_null<Window::SessionController*> controller) {
+	controller->show(Box(WelcomeBox, controller, true));
 }
 
 void ScheduleWelcome(not_null<Window::SessionController*> controller) {
-	if (StoredValue(Key()).toInt() >= kWelcomeVersion) {
+	const auto current = QString::fromLatin1(OpalVersionStr);
+	const auto welcome = (StoredValue(Key()).toInt() < kWelcomeVersion);
+	// The welcome tour already covers everything in this version.
+	const auto whatsNew = !welcome
+		&& (current == QString::fromLatin1(kWhatsNewFor))
+		&& (StoredValue(kLastSeenKey).toString() != current);
+	if (!welcome && !whatsNew) {
+		if (StoredValue(kLastSeenKey).toString() != current) {
+			SetStoredValue(kLastSeenKey, current);
+		}
 		return;
 	}
 	const auto weak = base::make_weak(controller);
@@ -1241,11 +1338,19 @@ void ScheduleWelcome(not_null<Window::SessionController*> controller) {
 	}) | rpl::take(1) | rpl::on_next([=] {
 		base::call_delayed(900, [=] {
 			const auto strong = weak.get();
-			if (!strong || StoredValue(Key()).toInt() >= kWelcomeVersion) {
+			if (!strong
+				|| (welcome
+					? (StoredValue(Key()).toInt() >= kWelcomeVersion)
+					: (StoredValue(kLastSeenKey).toString() == current))) {
 				return;
 			}
-			SetStoredValue(Key(), kWelcomeVersion);
-			ShowWelcome(strong);
+			SetStoredValue(kLastSeenKey, current);
+			if (welcome) {
+				SetStoredValue(Key(), kWelcomeVersion);
+				ShowWelcome(strong);
+			} else {
+				ShowWhatsNew(strong);
+			}
 		});
 	}, controller->lifetime());
 }

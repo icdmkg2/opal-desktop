@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_opal.h"
 #include "window/themes/window_theme.h"
 #include "opal/opal_iconpacks.h"
+#include "opal/opal_backup.h"
+#include "opal/opal_cloud.h"
 #include "opal/opal_colors.h"
 #include "opal/opal_snippets.h"
 #include "opal/opal_chat_lock.h"
@@ -51,6 +53,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/slide_wrap.h"
 #include "mainwindow.h"
 #include "window/main_window.h"
 #include "window/window_session_controller.h"
@@ -78,6 +81,7 @@ enum class Category {
 	Media,
 	History,
 	Tools,
+	Cloud,
 	Updates,
 };
 
@@ -88,6 +92,7 @@ struct CategoryInfo {
 	QString intro;
 	const style::icon *icon = nullptr;
 	QColor color;
+	QColor color2;
 };
 
 struct CategoryGroup {
@@ -196,6 +201,17 @@ struct CategoryGroup {
 			QColor(0x22, 0xa3, 0x93),
 		},
 		{
+			Category::Cloud,
+			u"Opal Cloud"_q,
+			u"Encrypted backup, sign in with Telegram, news"_q,
+			u"Sign in with Telegram to keep an end-to-end encrypted copy "
+				"of your Opal setup in the cloud, and restore it on any "
+				"computer."_q,
+			&st::opalCategoryIconUpdates,
+			QColor(0x3d, 0x8b, 0xf0),
+			QColor(0xa8, 0x5c, 0xe0),
+		},
+		{
 			Category::Updates,
 			u"Updates and backup"_q,
 			u"Updates, export, reset"_q,
@@ -225,7 +241,7 @@ struct CategoryGroup {
 				Category::History,
 			},
 		},
-		{ u"Opal"_q, { Category::Tools, Category::Updates } },
+		{ u"Opal"_q, { Category::Tools, Category::Cloud, Category::Updates } },
 	};
 	return result;
 }
@@ -245,10 +261,18 @@ void PaintTile(
 		int radius,
 		QColor color,
 		const style::icon &icon,
-		const QImage &large = QImage()) {
-	auto gradient = QLinearGradient(rect.topLeft(), rect.bottomLeft());
-	gradient.setColorAt(0., color.lighter(118));
-	gradient.setColorAt(1., color);
+		const QImage &large = QImage(),
+		QColor second = QColor(),
+		bool cloud = false) {
+	if (cloud) {
+		::Opal::PaintCloudBadge(p, rect, radius);
+		return;
+	}
+	auto gradient = second.isValid()
+		? QLinearGradient(rect.topLeft(), rect.bottomRight())
+		: QLinearGradient(rect.topLeft(), rect.bottomLeft());
+	gradient.setColorAt(0., second.isValid() ? color : color.lighter(118));
+	gradient.setColorAt(1., second.isValid() ? second : color);
 	p.setPen(Qt::NoPen);
 	p.setBrush(gradient);
 	p.drawRoundedRect(rect, radius, radius);
@@ -313,7 +337,9 @@ protected:
 				st::opalCategoryTileRadius,
 				_info.color,
 				*_info.icon,
-				_glyph);
+				_glyph,
+				_info.color2,
+				_info.id == Category::Cloud);
 		}
 		const auto left = st::opalCategoryTextLeft;
 		const auto available = width() - left - st::opalCategoryTextRight;
@@ -402,7 +428,9 @@ void AddPageHero(
 				st::opalHeroTileRadius,
 				info.color,
 				*info.icon,
-				*glyph);
+				*glyph,
+				info.color2,
+				info.id == Category::Cloud);
 		}
 		p.setPen(st::windowSubTextFg);
 		p.setFont(st::opalHeroFont);
@@ -1524,14 +1552,30 @@ void SetupAppearance(
 		u"Pure black night mode"_q,
 		Option::AmoledBlack,
 		st::menuIconNightMode);
-	::Opal::EnabledValue(
-		Option::AmoledBlack
-	) | rpl::skip(1) | rpl::on_next([](bool) {
-		if (Window::Theme::IsNightMode()) {
-			Window::Theme::Apply(Window::Theme::NightThemePath());
-			Window::Theme::KeepApplied();
-		}
-	}, container->lifetime());
+	// Opal::Start() re-applies the night theme when this changes.
+	AddToggle(
+		container,
+		u"Night mode on a schedule"_q,
+		Option::NightSchedule,
+		st::menuIconSchedule);
+	const auto schedule = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
+	const auto times = schedule->entity();
+	const auto clock = [](int minutes) {
+		return u"%1:%2"_q
+			.arg(minutes / 60, 2, 10, QChar('0'))
+			.arg(minutes % 60, 2, 10, QChar('0'));
+	};
+	AddSlider(times, u"Night starts"_q, Number::NightFrom, 15, clock);
+	AddSlider(times, u"Night ends"_q, Number::NightTo, 15, clock);
+	schedule->toggleOn(::Opal::EnabledValue(Option::NightSchedule));
+	AddToggle(
+		container,
+		u"Compact density"_q,
+		Option::CompactDensity,
+		st::menuIconChats);
 	Ui::AddSkip(container);
 	AddSlider(container, u"Avatar corners"_q, Number::AvatarRadius, 5, [](
 			int value) {
@@ -2198,49 +2242,19 @@ void SetupUpdates(
 		"the request for the latest release is sent."_q);
 
 	AddSection(container, u"Backup"_q);
-	const auto filter = u"Opal preferences (*.json)"_q;
 	AddRow(
 		container,
-		u"Export preferences"_q,
+		u"Save a backup file"_q,
 		st::menuIconShare
 	)->setClickedCallback([=] {
-		FileDialog::GetWritePath(
-			controller->widget().get(),
-			u"Export Opal preferences"_q,
-			filter,
-			u"opal-preferences.json"_q,
-			[=](QString &&path) {
-				auto file = QFile(path);
-				if (file.open(QIODevice::WriteOnly)) {
-					file.write(::Opal::ExportJson());
-					file.close();
-					controller->showToast(u"Preferences exported."_q);
-				} else {
-					controller->showToast(u"Could not write the file."_q);
-				}
-			});
+		::Opal::ExportBackupToFile(controller);
 	});
 	AddRow(
 		container,
-		u"Import preferences"_q,
+		u"Restore from a file"_q,
 		st::menuIconImportTheme
 	)->setClickedCallback([=] {
-		FileDialog::GetOpenPath(
-			controller->widget().get(),
-			u"Import Opal preferences"_q,
-			filter,
-			[=](FileDialog::OpenResult &&result) {
-				auto bytes = result.remoteContent;
-				if (bytes.isEmpty() && !result.paths.isEmpty()) {
-					auto file = QFile(result.paths.front());
-					if (file.open(QIODevice::ReadOnly)) {
-						bytes = file.readAll();
-					}
-				}
-				controller->showToast(::Opal::ImportJson(bytes)
-					? u"Preferences imported."_q
-					: u"This file is not Opal preferences."_q);
-			});
+		::Opal::ImportBackupFromFile(controller);
 	});
 	AddButtonWithIcon(
 		container,
@@ -2261,8 +2275,14 @@ void SetupUpdates(
 	});
 	AddAbout(
 		container,
-		u"Export saves your Opal preferences to a file you can import on "
-		"another computer."_q);
+		u"A backup file holds your Opal preferences, colors, lists and, if "
+		"you choose, the vault. Lock it with a password to encrypt it."_q);
+}
+
+void SetupCloud(
+		not_null<Ui::VerticalLayout*> container,
+		not_null<Window::SessionController*> controller) {
+	::Opal::AddCloudBackupSection(container, controller);
 }
 
 void SetupCategory(
@@ -2282,6 +2302,7 @@ void SetupCategory(
 	case Category::Media: SetupMedia(container, controller); break;
 	case Category::History: SetupHistory(container, controller); break;
 	case Category::Tools: SetupTools(container, controller); break;
+	case Category::Cloud: SetupCloud(container, controller); break;
 	case Category::Updates: SetupUpdates(container, controller); break;
 	}
 }
@@ -2351,6 +2372,7 @@ public:
 	case Category::Media: return OpalPage<Category::Media>::Id();
 	case Category::History: return OpalPage<Category::History>::Id();
 	case Category::Tools: return OpalPage<Category::Tools>::Id();
+	case Category::Cloud: return OpalPage<Category::Cloud>::Id();
 	case Category::Updates: return OpalPage<Category::Updates>::Id();
 	}
 	Unexpected("Category in PageId.");

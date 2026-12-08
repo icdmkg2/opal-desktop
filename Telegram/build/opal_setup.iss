@@ -9,7 +9,7 @@
 
 #define MyAppShortName "Opal"
 #define MyAppName "Opal"
-#define MyAppVersion "1.1"
+#define MyAppVersion "1.2"
 #define MyAppPublisher "Opal contributors"
 #define MyAppURL "https://github.com/icdmkg2/opal-desktop"
 #define MyAppExeName "Opal.exe"

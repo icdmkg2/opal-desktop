@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_inner_widget.h"
 
 #include "opal/opal_glass_panels.h"
+#include "opal/opal_settings.h"
 
 #include "api/api_chat_filters.h"
 #include "api/api_feed_events.h"
@@ -466,6 +467,14 @@ InnerWidget::InnerWidget(
 		session().data().chatsFilters().tagsEnabledChanges() | rpl::to_empty
 	) | rpl::on_next([=] {
 		_chatsFilterTags.clear();
+		_shownList->updateHeights(_narrowRatio);
+		refreshWithCollapsedRows();
+	}, lifetime());
+
+	// Opal: compact density changes the default row height in place.
+	Opal::EnabledValue(
+		Opal::Option::CompactDensity
+	) | rpl::skip(1) | rpl::on_next([=] {
 		_shownList->updateHeights(_narrowRatio);
 		refreshWithCollapsedRows();
 	}, lifetime());
