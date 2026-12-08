@@ -72,6 +72,8 @@ enum class Option {
 	KeywordAlerts,
 	PrivacyBlur,
 	SmoothScrolling,
+	NightSchedule,
+	CompactDensity,
 };
 
 enum class Number {
@@ -90,6 +92,9 @@ enum class Number {
 	VideoSpeed,
 	// QLocale::Language last picked for translating outgoing messages.
 	OutgoingTranslateTo,
+	// Night schedule window, in minutes after midnight (local time).
+	NightFrom,
+	NightTo,
 };
 
 [[nodiscard]] bool Enabled(Option option);
@@ -125,6 +130,9 @@ void SetFilterWords(QStringList words);
 // Fires (after the change) when an option that changes how messages are
 // laid out or drawn is switched, so open chats can rebuild their views.
 [[nodiscard]] rpl::producer<> MessageLookChanges();
+
+// Whether the night schedule window covers the current local time.
+[[nodiscard]] bool NightScheduledNow();
 
 void ResetAll();
 

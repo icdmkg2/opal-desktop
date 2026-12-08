@@ -2009,11 +2009,25 @@ void Filler::fillContextMenuActions() {
 			: u"Lock chat"_q, [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
-		_addAction(Opal::IsGhostChat(peer->id)
-			? u"Turn off ghost mode here"_q
-			: u"Ghost mode in this chat"_q, [=] {
-			Opal::ToggleGhostChat(controller, peer);
-		}, &st::menuIconStealth);
+		if (Opal::IsGhostChat(peer->id)) {
+			_addAction(u"Ghost mode here…"_q, [=] {
+				Opal::ShowGhostChatBox(controller, peer);
+			}, &st::menuIconStealth);
+		} else {
+			_addAction(u"Ghost mode in this chat"_q, [=] {
+				Opal::ToggleGhostChat(controller, peer);
+			}, &st::menuIconStealth);
+		}
+		if (Opal::Enabled(Opal::Option::GhostReadReceipts)
+			|| Opal::Enabled(Opal::Option::GhostTyping)
+			|| Opal::Enabled(Opal::Option::GhostStories)
+			|| Opal::IsGhostException(peer->id)) {
+			_addAction(Opal::IsGhostException(peer->id)
+				? u"Ghost this chat again"_q
+				: u"Never ghost this chat"_q, [=] {
+				Opal::ToggleGhostException(controller, peer);
+			}, &st::menuIconStealth);
+		}
 	}
 	addCopyId();
 	if (const auto user = _peer->asUser()) {
@@ -2101,11 +2115,25 @@ void Filler::fillHistoryActions() {
 			: u"Lock chat"_q, [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
-		_addAction(Opal::IsGhostChat(peer->id)
-			? u"Turn off ghost mode here"_q
-			: u"Ghost mode in this chat"_q, [=] {
-			Opal::ToggleGhostChat(controller, peer);
-		}, &st::menuIconStealth);
+		if (Opal::IsGhostChat(peer->id)) {
+			_addAction(u"Ghost mode here…"_q, [=] {
+				Opal::ShowGhostChatBox(controller, peer);
+			}, &st::menuIconStealth);
+		} else {
+			_addAction(u"Ghost mode in this chat"_q, [=] {
+				Opal::ToggleGhostChat(controller, peer);
+			}, &st::menuIconStealth);
+		}
+		if (Opal::Enabled(Opal::Option::GhostReadReceipts)
+			|| Opal::Enabled(Opal::Option::GhostTyping)
+			|| Opal::Enabled(Opal::Option::GhostStories)
+			|| Opal::IsGhostException(peer->id)) {
+			_addAction(Opal::IsGhostException(peer->id)
+				? u"Ghost this chat again"_q
+				: u"Never ghost this chat"_q, [=] {
+				Opal::ToggleGhostException(controller, peer);
+			}, &st::menuIconStealth);
+		}
 	}
 	addTranslate();
 	addReport();

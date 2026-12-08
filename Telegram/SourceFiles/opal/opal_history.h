@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "ui/click_handler.h"
+
 class HistoryItem;
 class DocumentData;
 
@@ -15,6 +17,7 @@ class PopupMenu;
 } // namespace Ui
 
 namespace Main {
+class Session;
 class SessionShow;
 } // namespace Main
 
@@ -24,12 +27,26 @@ class SessionController;
 
 namespace Opal {
 
-// Kept in memory only: deleted messages and old texts are gone after
-// a restart, because the server no longer has them.
+// Deleted messages and old texts, keyed by account, chat and message id.
+// With Option::KeepOnDisk they are also saved to tdata/opal_kept.json, so
+// they survive a restart even though the server no longer has them.
 
 struct EditEntry {
 	TimeId date = 0;
 	TextWithEntities text;
+};
+
+struct KeptRecord {
+	uint64 peer = 0;
+	int64 msg = 0;
+	QString chat;
+	QString sender;
+	QString media;
+	TimeId date = 0;
+	TimeId deletedAt = 0;
+	TextWithEntities text;
+	std::vector<EditEntry> edits;
+	bool deleted = false;
 };
 
 void MarkDeleted(not_null<const HistoryItem*> item);
@@ -41,11 +58,18 @@ void RecordEdit(
 	TextWithEntities text);
 [[nodiscard]] const std::vector<EditEntry> *EditHistory(
 	not_null<const HistoryItem*> item);
+// Opens the edit history of the message, for its "edited" label.
+[[nodiscard]] ClickHandlerPtr EditHistoryLink(
+	not_null<const HistoryItem*> item);
 
-void ForgetItem(not_null<const HistoryItem*> item);
+// Every kept deletion or edit of this account, for search.
+[[nodiscard]] std::vector<KeptRecord> KeptRecords(
+	not_null<Main::Session*> session);
+[[nodiscard]] int KeptCount();
+void ClearKept();
 
-// Every message with a kept deletion or edit, for search.
-[[nodiscard]] std::vector<not_null<const HistoryItem*>> KeptItems();
+// Loads the saved file and follows Option::KeepOnDisk.
+void StartKept();
 
 // Search over the kept deleted messages and old texts, in all chats.
 void ShowKeptSearchBox(not_null<Window::SessionController*> controller);

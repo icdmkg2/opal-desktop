@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_main_menu.h"
 
 #include "opal/opal_bookmarks.h"
+#include "opal/opal_vault.h"
 #include "opal/opal_chat_lock.h"
 
 #include "api/api_news_feed.h"
@@ -676,7 +677,9 @@ void MainMenu::setupMenu() {
 	const auto addBadgedAction = [&](
 			rpl::producer<QString> text,
 			IconDescriptor &&descriptor,
-			rpl::producer<bool> shown) {
+			rpl::producer<bool> shown,
+			QDate firstPublicReleaseDateWithBadge,
+			int badgeExtraDays = 0) {
 		const auto result = _menu->add(
 			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
 				_menu,
@@ -688,7 +691,9 @@ void MainMenu::setupMenu() {
 		Ui::NewBadge::AddAfterButtonText(
 			result->entity(),
 			std::move(text),
-			st::mainMenuButton);
+			st::mainMenuButton,
+			firstPublicReleaseDateWithBadge,
+			badgeExtraDays);
 		result->toggleOn(std::move(shown));
 		result->finishAnimating();
 		return result->entity();
@@ -754,6 +759,12 @@ void MainMenu::setupMenu() {
 			Opal::ShowBookmarksBox(controller);
 		});
 		addAction(
+			rpl::single(u"Vault"_q),
+			{ &st::menuIconLock }
+		)->setClickedCallback([=] {
+			Opal::ShowVaultBox(controller);
+		});
+		addAction(
 			rpl::single(u"Hidden chats"_q),
 			{ &st::menuIconLock }
 		)->setClickedCallback([=] {
@@ -766,7 +777,9 @@ void MainMenu::setupMenu() {
 			session->appConfig().value(
 			) | rpl::map([=] {
 				return session->appConfig().walletAvailable();
-			}) | rpl::distinct_until_changed()
+			}) | rpl::distinct_until_changed(),
+			QDate(2026, 10, 9),
+			14
 		)->setClickedCallback([=] {
 			controller->window().hideSettingsAndLayer();
 			Wallet::ShowWallet(session);
@@ -774,7 +787,8 @@ void MainMenu::setupMenu() {
 		addBadgedAction(
 			tr::lng_menu_news(),
 			{ &st::menuIconNews },
-			Api::NewsAvailableValue(session)
+			Api::NewsAvailableValue(session),
+			QDate(2026, 12, 3)
 		)->setClickedCallback([=] {
 			controller->window().hideSettingsAndLayer();
 			controller->openNews();

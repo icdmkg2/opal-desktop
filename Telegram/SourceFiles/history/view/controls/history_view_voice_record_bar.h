@@ -129,6 +129,9 @@ public:
 	[[nodiscard]] bool isTTLButtonShown() const;
 	[[nodiscard]] Speech::Recognizer *recognizer() const;
 
+protected:
+	void paintEvent(QPaintEvent *e) override;
+
 private:
 	enum class StopType {
 		Cancel,
@@ -216,6 +219,7 @@ private:
 	crl::time _resumeRawDuration = 0;
 	bool _resumeFromTrimmedListen = false;
 	rpl::variable<bool> _paused;
+	std::shared_ptr<bool> _deleted;
 
 	base::Timer _startTimer;
 

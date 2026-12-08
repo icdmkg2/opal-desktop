@@ -24,7 +24,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "main/main_session.h"
 #include "mainwindow.h"
+#include "boxes/translate_box.h"
+#include "core/ui_integration.h"
+#include "export/export_manager.h"
+#include "history/history_item.h"
+#include "history/view/history_view_context_menu.h"
+#include "history/view/history_view_element.h"
+#include "mainwidget.h"
 #include "opal/opal_bookmarks.h"
+#include "opal/opal_bulk.h"
+#include "opal/opal_cloud.h"
+#include "opal/opal_deep_stats.h"
+#include "opal/opal_text.h"
+#include "opal/opal_vault.h"
+#include "ui/text/text_utilities.h"
+#include "window/window_peer_menu.h"
 #include "opal/opal_chat_lock.h"
 #include "opal/opal_chat_tools.h"
 #include "opal/opal_history.h"
@@ -60,6 +74,7 @@ namespace {
 constexpr auto kMaxChats = 7;
 
 enum class Kind {
+	Message,
 	Chat,
 	Action,
 	Toggle,
@@ -139,7 +154,37 @@ struct Item {
 			.icon = &st::menuIconStats,
 			.action = [=] { ShowChatStatsBox(controller, peer); },
 		});
+		result.push_back({
+			.title = u"Deep stats"_q,
+			.subtitle = peer->name(),
+			.keywords = u"statistics heatmap words senders reply time "
+				"analyze"_q,
+			.icon = &st::menuIconStats,
+			.action = [=] { ShowDeepStatsBox(controller, peer); },
+		});
+		if (peer->canExportChatHistory()) {
+			result.push_back({
+				.title = u"Export this chat"_q,
+				.subtitle = peer->name() + u" · HTML or JSON"_q,
+				.keywords = u"export save backup html json archive download"_q,
+				.icon = &st::menuIconExport,
+				.action = [=] { Core::App().exportManager().start(peer); },
+			});
+		}
 	}
+	result.push_back({
+		.title = u"Select chats..."_q,
+		.keywords = u"bulk many several multiple mute archive read folder "
+			"select chats"_q,
+		.icon = &st::menuIconSelect,
+		.action = [=] { ShowBulkChatsBox(controller); },
+	});
+	result.push_back({
+		.title = u"Vault"_q,
+		.keywords = u"vault saved encrypted kept messages"_q,
+		.icon = &st::menuIconLock,
+		.action = [=] { ShowVaultBox(controller); },
+	});
 	result.push_back({
 		.title = u"Archived chats"_q,
 		.keywords = u"archive folder"_q,
@@ -174,6 +219,19 @@ struct Item {
 		.keywords = u"welcome tour intro features what's new help opal"_q,
 		.icon = &st::menuIconFaq,
 		.action = [=] { ShowWelcome(controller); },
+	});
+	result.push_back({
+		.title = u"Opal news"_q,
+		.keywords = u"news announcements changelog posts updates opal"_q,
+		.icon = &st::menuIconInfo,
+		.action = [=] { ShowAnnouncements(controller); },
+	});
+	result.push_back({
+		.title = u"What's new in Opal"_q,
+		.keywords = u"what's new whats new changes release notes update "
+			"changelog"_q,
+		.icon = &st::menuIconInfo,
+		.action = [=] { ShowWhatsNew(controller); },
 	});
 	result.push_back({
 		.title = u"Search kept messages"_q,
@@ -272,6 +330,133 @@ struct Item {
 	return result;
 }
 
+// Actions on the messages selected in the open chat. Shown first, and only
+// while something is selected.
+[[nodiscard]] std::vector<Item> MessageActions(
+		not_null<Window::SessionController*> controller,
+		const MessageIdsList &ids) {
+	auto result = std::vector<Item>();
+	if (ids.empty()) {
+		return result;
+	}
+	const auto owner = &controller->session().data();
+	const auto items = [=] {
+		auto list = std::vector<not_null<HistoryItem*>>();
+		for (const auto &id : ids) {
+			if (const auto item = owner->message(id)) {
+				list.push_back(item);
+			}
+		}
+		return list;
+	};
+	const auto count = int(ids.size());
+	const auto selected = (count == 1)
+		? u"1 selected message"_q
+		: u"%1 selected messages"_q.arg(count);
+	const auto all = items();
+	if (all.empty()) {
+		return result;
+	}
+	const auto add = [&](
+			QString title,
+			QString keywords,
+			const style::icon &icon,
+			Fn<void()> action) {
+		result.push_back({
+			.title = std::move(title),
+			.subtitle = selected,
+			.keywords = keywords + u" message selected"_q,
+			.icon = &icon,
+			.action = std::move(action),
+			.kind = Kind::Message,
+		});
+	};
+	if (ranges::all_of(all, &HistoryItem::allowsForward)) {
+		add(u"Forward to..."_q, u"forward send share"_q, st::menuIconForward,
+			[=] {
+				Window::ShowForwardMessagesBox(
+					controller,
+					MessageIdsList(ids));
+			});
+	}
+	auto markdown = QStringList();
+	for (const auto &item : all) {
+		if (const auto text = item->originalText(); !text.text.isEmpty()) {
+			markdown.push_back(ToMarkdown(text));
+		}
+	}
+	if (!markdown.isEmpty()) {
+		const auto joined = markdown.join(u"\n\n"_q);
+		add(u"Copy as Markdown"_q, u"copy markdown text clipboard"_q,
+			st::menuIconCopy,
+			[=] {
+				TextUtilities::SetClipboardText({ joined });
+				controller->showToast(u"Copied as Markdown."_q);
+			});
+	}
+	if (count == 1) {
+		const auto item = all.front();
+		const auto text = item->originalText();
+		if (!text.text.isEmpty() && !Ui::SkipTranslate(text)) {
+			const auto peer = item->history()->peer;
+			const auto msgId = item->fullId().msg;
+			const auto restricted = item->forbidsForward();
+			add(u"Translate"_q, u"translate language"_q,
+				st::menuIconTranslate,
+				[=] {
+					controller->show(Box(
+						Ui::TranslateBox,
+						peer,
+						msgId,
+						text,
+						restricted));
+				});
+		}
+		if (item->hasDirectLink()) {
+			const auto id = item->fullId();
+			add(u"Copy message link"_q, u"link url copy share"_q,
+				st::menuIconLink,
+				[=] {
+					HistoryView::CopyPostLink(
+						controller,
+						id,
+						HistoryView::Context::History);
+				});
+		}
+	}
+	const auto regular = ranges::all_of(all, &HistoryItem::isRegular);
+	if (regular) {
+		add(u"Bookmark"_q, u"bookmark star favorite"_q, st::menuIconFave,
+			[=] {
+				auto added = 0;
+				for (const auto &item : items()) {
+					if (!IsBookmarked(item)) {
+						ToggleBookmark(item);
+						++added;
+					}
+				}
+				controller->showToast(added
+					? u"Bookmarked %1."_q.arg(added)
+					: u"Already bookmarked."_q);
+			});
+		add(u"Save to vault"_q, u"vault keep encrypted save"_q,
+			st::menuIconLock,
+			[=] {
+				auto added = 0;
+				for (const auto &item : items()) {
+					if (!IsInVault(item)) {
+						ToggleVault(item);
+						++added;
+					}
+				}
+				controller->showToast(added
+					? u"Saved %1 to the vault."_q.arg(added)
+					: u"Already in the vault."_q);
+			});
+	}
+	return result;
+}
+
 [[nodiscard]] std::vector<Item> Chats(
 		not_null<Window::SessionController*> controller,
 		const QStringList &words) {
@@ -341,6 +526,7 @@ struct Item {
 
 [[nodiscard]] QString SectionTitle(Kind kind, bool query) {
 	switch (kind) {
+	case Kind::Message: return u"SELECTED MESSAGES"_q;
 	case Kind::Chat: return query ? u"CHATS"_q : u"RECENT CHATS"_q;
 	case Kind::Action: return u"ACTIONS"_q;
 	case Kind::Toggle: return u"QUICK TOGGLES"_q;
@@ -895,7 +1081,8 @@ void AddHintsBar(not_null<Ui::GenericBox*> box) {
 
 void PaletteBox(
 		not_null<Ui::GenericBox*> box,
-		not_null<Window::SessionController*> controller) {
+		not_null<Window::SessionController*> controller,
+		MessageIdsList selected) {
 	static auto boxStyle = std::optional<style::Box>();
 	if (!boxStyle) {
 		// No button row: the hints bar is the bottom edge.
@@ -912,7 +1099,10 @@ void PaletteBox(
 	const auto list = box->addRow(
 		object_ptr<List>(box, &controller->session()),
 		QMargins(0, 0, 0, 0));
-	const auto actions = Actions(controller);
+	auto actions = MessageActions(controller, selected);
+	for (auto &action : Actions(controller)) {
+		actions.push_back(std::move(action));
+	}
 
 	list->selectedRectRequests() | rpl::on_next([=](QRect rect) {
 		box->scrollToY(list->y() + rect.y(), list->y() + rect.bottom());
@@ -1026,7 +1216,11 @@ protected:
 } // namespace
 
 void ShowCommandPalette(not_null<Window::SessionController*> controller) {
-	controller->show(Box(PaletteBox, controller));
+	// The selection is read now: showing the box can clear it.
+	controller->show(Box(
+		PaletteBox,
+		controller,
+		controller->content()->opalSelectedItems()));
 }
 
 void InstallCommandPaletteKey(not_null<QWidget*> widget) {

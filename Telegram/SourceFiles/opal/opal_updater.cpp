@@ -46,7 +46,7 @@ const auto kCheckedKey = u"update_checked_at"_q;
 const auto kSkippedKey = u"update_skipped"_q;
 
 struct Release {
-	QString version; // "1.1", without the "v".
+	QString version; // "1.2", without the "v".
 	QString notes;
 	QString page; // The release page on GitHub.
 	QString assetUrl;

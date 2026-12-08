@@ -123,6 +123,7 @@ public:
 	[[nodiscard]] ChatViewId id() const {
 		return _id;
 	}
+	[[nodiscard]] MessageIdsList opalActionIds() const;
 	[[nodiscard]] not_null<PeerData*> peer() const {
 		return _peer;
 	}

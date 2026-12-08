@@ -405,6 +405,7 @@ public:
 	[[nodiscard]] bool canCopySelected() const;
 	void copySelectedText(bool withImageText = false);
 	[[nodiscard]] MessageIdsList getSelectedIds() const;
+	[[nodiscard]] MessageIdsList opalActionIds() const;
 	[[nodiscard]] SelectedItems getSelectedItems() const;
 	[[nodiscard]] TextSelection getSelectedTextRange(
 		not_null<HistoryItem*> item) const;

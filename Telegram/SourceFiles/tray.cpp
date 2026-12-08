@@ -26,6 +26,15 @@ QString TrayIconToolTip() {
 		: AppDisplayName.utf16();
 }
 
+namespace {
+
+// Language packs name the app Telegram in the tray menu.
+[[nodiscard]] QString Rebrand(QString text) {
+	return text.replace(u"Telegram"_q, AppDisplayName.utf16());
+}
+
+} // namespace
+
 Tray::Tray() {
 }
 
@@ -87,7 +96,7 @@ void Tray::rebuildMenu() {
 			_activeForTrayIconAction = Core::App().isActiveForTrayMenu();
 			return _activeForTrayIconAction
 				? tr::lng_minimize_to_tray(tr::now)
-				: tr::lng_open_from_tray(tr::now);
+				: Rebrand(tr::lng_open_from_tray(tr::now));
 		});
 
 		_tray.addAction(
@@ -108,7 +117,9 @@ void Tray::rebuildMenu() {
 			[=] { toggleSoundNotifications(); });
 	}
 
-	_tray.addAction(tr::lng_quit_from_tray(), [] { Core::Quit(); });
+	_tray.addAction(
+		tr::lng_quit_from_tray() | rpl::map(Rebrand),
+		[] { Core::Quit(); });
 
 	TrayAccountsMenu::Fill(_tray);
 

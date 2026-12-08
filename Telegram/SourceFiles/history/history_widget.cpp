@@ -305,6 +305,7 @@ HistoryWidget::HistoryWidget(
 	? object_ptr<Support::Autocomplete>(this, &session())
 	: nullptr)
 , _send(std::make_shared<Ui::SendButton>(this, st::historySend))
+, _slowmodeLabelTimer([=] { updateSendButtonType(); })
 , _aiButton(Ui::CreateChild<HistoryView::Controls::ComposeAiButton>(
 	this,
 	st::historyAiComposeButton))
@@ -878,6 +879,13 @@ HistoryWidget::HistoryWidget(
 		if (update.flags & EntryUpdateFlag::ForwardDraft) {
 			updateForwarding();
 		}
+	}, lifetime());
+
+	session().changes().localDraftAdditions(
+	) | rpl::filter([=](const Data::LocalDraftAddition &addition) {
+		return (addition.thread.get() == _history);
+	}) | rpl::on_next([=](const Data::LocalDraftAddition &addition) {
+		applyLocalDraftAddition(addition);
 	}, lifetime());
 
 	using HistoryUpdateFlag = Data::HistoryUpdate::Flag;
@@ -2470,6 +2478,10 @@ void HistoryWidget::fieldChanged() {
 		return;
 	}
 
+	if (_draftHeldByRecording && !_voiceRecordBar->isActive()) {
+		_draftHeldByRecording = false;
+		_history->clearLocalDraft(MsgId(), PeerId());
+	}
 	_saveDraftText = true;
 	saveDraft(true);
 }
@@ -2511,7 +2523,7 @@ void HistoryWidget::saveFieldToHistoryLocalDraft() {
 	if (bypassNormalDraftHandling()) {
 		return;
 	}
-	if (!_history) {
+	if (!_history || localDraftHeld()) {
 		return;
 	}
 
@@ -2575,6 +2587,15 @@ bool HistoryWidget::bypassNormalDraftHandling() const {
 	return !_editMsgId
 		&& !hasEditDraft()
 		&& isComposeBoxOpen();
+}
+
+bool HistoryWidget::localDraftHeld() const {
+	if (_draftHeldByRecording) {
+		return true;
+	} else if (!_history || _editMsgId || !_field->empty()) {
+		return false;
+	}
+	return session().changes().localDraftAwaitsField(_history);
 }
 
 bool HistoryWidget::shouldShowRichDraftPreview() const {
@@ -3166,6 +3187,7 @@ void HistoryWidget::fastShowAtEnd(not_null<History*> history) {
 
 bool HistoryWidget::applyDraft(FieldHistoryAction fieldHistoryAction) {
 	if (bypassNormalDraftHandling()) {
+		_draftHeldByRecording = false;
 		clearFieldText(0, fieldHistoryAction);
 		if (_preview) {
 			_preview->apply({ .removed = true });
@@ -3196,11 +3218,16 @@ bool HistoryWidget::applyDraft(FieldHistoryAction fieldHistoryAction) {
 	const auto editMsgId = editDraft ? editDraft->reply.messageId.msg : 0;
 	if (_voiceRecordBar->isActive()
 		|| (!_canSendTexts && !editMsgId && !richDraft)) {
+		if (_voiceRecordBar->isActive()) {
+			_draftHeldByRecording = _history
+				&& _history->localDraft(MsgId(), PeerId());
+		}
 		if (!_canSendTexts) {
 			clearFieldText(0, fieldHistoryAction);
 		}
 		return false;
 	}
+	_draftHeldByRecording = false;
 
 	if (richDraft) {
 		_textUpdateEvents = 0;
@@ -3322,6 +3349,22 @@ void HistoryWidget::applyCloudDraft(History *history) {
 		updateControlsVisibility();
 		updateControlsGeometry();
 	}
+}
+
+void HistoryWidget::applyLocalDraftAddition(
+		const Data::LocalDraftAddition &addition) {
+	if (_editMsgId || bypassNormalDraftHandling()) {
+		return;
+	}
+	if ((_replyTo || suggestOptions().exists || !_field->empty())
+		&& !localDraftHeld()) {
+		saveFieldToHistoryLocalDraft();
+		addition.append();
+	}
+	applyDraft(Ui::InputField::HistoryAction::NewEntry);
+
+	updateControlsVisibility();
+	updateControlsGeometry();
 }
 
 bool HistoryWidget::insideJumpToEndInsteadOfToUnread() const {
@@ -3846,6 +3889,7 @@ void HistoryWidget::setHistory(History *history) {
 	if (_history) {
 		untrackThreadFieldVisibility();
 		unregisterDraftSources();
+		_draftHeldByRecording = false;
 		clearAllLoadRequests();
 		clearSupportPreloadRequest();
 		_historySponsoredPreloading.destroy();
@@ -3965,7 +4009,13 @@ void HistoryWidget::registerDraftSource() {
 	if (!editMsgId && isComposeBoxOpen()) {
 		return;
 	}
+	const auto key = editMsgId
+		? Data::DraftKey::LocalEdit(MsgId(), PeerId())
+		: Data::DraftKey::Local(MsgId(), PeerId());
 	const auto draft = [=] {
+		if (localDraftHeld() && !editMsgId) {
+			return Storage::MessageDraftFrom(_history->draft(key));
+		}
 		return Storage::MessageDraft{
 			(editMsgId
 				? FullReplyTo{ FullMsgId(peerId, editMsgId) }
@@ -3981,9 +4031,7 @@ void HistoryWidget::registerDraftSource() {
 	};
 	session().local().registerDraftSource(
 		_history,
-		(editMsgId
-			? Data::DraftKey::LocalEdit(MsgId(), PeerId())
-			: Data::DraftKey::Local(MsgId(), PeerId())),
+		key,
 		std::move(draftSource));
 }
 
@@ -5973,6 +6021,9 @@ void HistoryWidget::sendVoice(const VoiceToSend &data) {
 	}
 
 	const auto withPaymentApproved = [=](int approved) {
+		if (data.outdated && data.outdated()) {
+			return;
+		}
 		auto copy = data;
 		copy.options.starsApproved = approved;
 		sendVoice(copy);
@@ -5994,6 +6045,9 @@ void HistoryWidget::sendVoice(const VoiceToSend &data) {
 		data.videoSource,
 		action);
 	_voiceRecordBar->clearListenState();
+	if (_draftHeldByRecording) {
+		applyDraft();
+	}
 }
 
 void HistoryWidget::send(Api::SendOptions options) {
@@ -7185,10 +7239,7 @@ void HistoryWidget::updateSendButtonType() {
 			|| type == Type::Round));
 
 	if (delay != 0) {
-		base::call_delayed(
-			kRefreshSlowmodeLabelTimeout,
-			this,
-			[=] { updateSendButtonType(); });
+		_slowmodeLabelTimer.callOnce(kRefreshSlowmodeLabelTimeout);
 	}
 }
 
@@ -10943,7 +10994,7 @@ void HistoryWidget::editMessage(
 		// Just fix some strange inconsistency.
 		_send->clearState();
 	}
-	if (!_editMsgId) {
+	if (!_editMsgId && !localDraftHeld()) {
 		const auto suggest = suggestOptions();
 		if (_replyTo || suggest.exists || !_field->empty()) {
 			_history->setLocalDraft(std::make_unique<Data::Draft>(
@@ -11422,6 +11473,10 @@ HistoryItem *HistoryWidget::getItemFromHistoryOrMigrated(
 
 MessageIdsList HistoryWidget::getSelectedItems() const {
 	return _list ? _list->getSelectedItems() : MessageIdsList();
+}
+
+MessageIdsList HistoryWidget::opalActionItems() const {
+	return _list ? _list->opalActionItems() : MessageIdsList();
 }
 
 void HistoryWidget::updateTopBarChooseForReport() {

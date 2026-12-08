@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_data.h"
 #include "opal/opal_settings.h"
 #include "ui/layers/generic_box.h"
+#include "ui/ui_utility.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
@@ -23,21 +24,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_settings.h"
 
 #include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 
 namespace Opal {
 namespace {
 
 const auto kKey = u"ghost_chats"_q;
+const auto kExceptKey = u"ghost_except"_q;
 const auto kTranslateKey = u"auto_translate_chats"_q;
 
 struct Cache {
-	base::flat_set<uint64> peers;
+	// Ghost chats with their GhostFlag bits.
+	base::flat_map<uint64, int> peers;
+	base::flat_set<uint64> except;
 	base::flat_set<uint64> translate;
 	bool loaded = false;
 	rpl::lifetime lifetime;
 };
 
-[[nodiscard]] base::flat_set<uint64> Read(const QString &key = kKey) {
+[[nodiscard]] base::flat_set<uint64> Read(const QString &key) {
 	auto result = base::flat_set<uint64>();
 	for (const auto &value : StoredValue(key).toArray()) {
 		const auto id = value.toString().toULongLong();
@@ -48,14 +53,38 @@ struct Cache {
 	return result;
 }
 
+// Entries are "id" (1.1, every kind) or {"id":"...","f":flags}.
+[[nodiscard]] base::flat_map<uint64, int> ReadGhost() {
+	auto result = base::flat_map<uint64, int>();
+	for (const auto &value : StoredValue(kKey).toArray()) {
+		if (value.isString()) {
+			if (const auto id = value.toString().toULongLong()) {
+				result.emplace(id, GhostFlag::All);
+			}
+		} else if (value.isObject()) {
+			const auto object = value.toObject();
+			const auto id = object.value(u"id"_q).toString().toULongLong();
+			const auto flags = object.value(u"f"_q).toInt() & GhostFlag::All;
+			if (id && flags) {
+				result.emplace(id, flags);
+			}
+		}
+	}
+	return result;
+}
+
 [[nodiscard]] Cache &Instance() {
 	static auto result = Cache();
 	if (!result.loaded) {
 		result.loaded = true;
-		result.peers = Read();
+		result.peers = ReadGhost();
+		result.except = Read(kExceptKey);
 		result.translate = Read(kTranslateKey);
 		StoredChanges(kKey) | rpl::on_next([] {
-			Instance().peers = Read();
+			Instance().peers = ReadGhost();
+		}, result.lifetime);
+		StoredChanges(kExceptKey) | rpl::on_next([] {
+			Instance().except = Read(kExceptKey);
 		}, result.lifetime);
 		StoredChanges(kTranslateKey) | rpl::on_next([] {
 			Instance().translate = Read(kTranslateKey);
@@ -72,23 +101,73 @@ void Write(const QString &key, const base::flat_set<uint64> &peers) {
 	SetStoredValue(key, array);
 }
 
-} // namespace
-
-bool IsGhostChat(PeerId peer) {
-	return peer && Instance().peers.contains(SerializePeerId(peer));
+void WriteGhost(const base::flat_map<uint64, int> &peers) {
+	auto array = QJsonArray();
+	for (const auto &[id, flags] : peers) {
+		if (flags == GhostFlag::All) {
+			array.push_back(QString::number(id));
+		} else if (flags) {
+			auto object = QJsonObject();
+			object.insert(u"id"_q, QString::number(id));
+			object.insert(u"f"_q, flags);
+			array.push_back(object);
+		}
+	}
+	SetStoredValue(kKey, array);
 }
 
-void SetGhostChat(PeerId peer, bool ghost) {
-	if (!peer || IsGhostChat(peer) == ghost) {
+[[nodiscard]] bool GlobalFor(Option option, PeerId peer) {
+	return Enabled(option) && !IsGhostException(peer);
+}
+
+} // namespace
+
+int GhostChatFlags(PeerId peer) {
+	if (!peer) {
+		return 0;
+	}
+	const auto &peers = Instance().peers;
+	const auto i = peers.find(SerializePeerId(peer));
+	return (i != end(peers)) ? i->second : 0;
+}
+
+void SetGhostChatFlags(PeerId peer, int flags) {
+	flags &= GhostFlag::All;
+	if (!peer || GhostChatFlags(peer) == flags) {
 		return;
 	}
 	auto peers = Instance().peers;
-	if (ghost) {
+	if (flags) {
+		peers[SerializePeerId(peer)] = flags;
+	} else {
+		peers.remove(SerializePeerId(peer));
+	}
+	WriteGhost(peers);
+}
+
+bool IsGhostChat(PeerId peer) {
+	return GhostChatFlags(peer) != 0;
+}
+
+void SetGhostChat(PeerId peer, bool ghost) {
+	SetGhostChatFlags(peer, ghost ? GhostFlag::All : 0);
+}
+
+bool IsGhostException(PeerId peer) {
+	return peer && Instance().except.contains(SerializePeerId(peer));
+}
+
+void SetGhostException(PeerId peer, bool except) {
+	if (!peer || IsGhostException(peer) == except) {
+		return;
+	}
+	auto peers = Instance().except;
+	if (except) {
 		peers.emplace(SerializePeerId(peer));
 	} else {
 		peers.remove(SerializePeerId(peer));
 	}
-	Write(kKey, peers);
+	Write(kExceptKey, peers);
 }
 
 bool IsAutoTranslateChat(PeerId peer) {
@@ -113,19 +192,22 @@ int GhostChatsCount() {
 }
 
 rpl::producer<> GhostChatsChanges() {
-	return StoredChanges(kKey);
+	return rpl::merge(StoredChanges(kKey), StoredChanges(kExceptKey));
 }
 
 bool GhostReadsFor(PeerId peer) {
-	return Enabled(Option::GhostReadReceipts) || IsGhostChat(peer);
+	return GlobalFor(Option::GhostReadReceipts, peer)
+		|| (GhostChatFlags(peer) & GhostFlag::Reads);
 }
 
 bool GhostTypingFor(PeerId peer) {
-	return Enabled(Option::GhostTyping) || IsGhostChat(peer);
+	return GlobalFor(Option::GhostTyping, peer)
+		|| (GhostChatFlags(peer) & GhostFlag::Typing);
 }
 
 bool GhostStoriesFor(PeerId peer) {
-	return Enabled(Option::GhostStories) || IsGhostChat(peer);
+	return GlobalFor(Option::GhostStories, peer)
+		|| (GhostChatFlags(peer) & GhostFlag::Stories);
 }
 
 void ToggleGhostChat(
@@ -137,6 +219,57 @@ void ToggleGhostChat(
 		? u"Ghost mode is on in %1: no read receipts, typing or story "
 			"views go out here."_q.arg(peer->name())
 		: u"Ghost mode is off in %1."_q.arg(peer->name()));
+}
+
+void ToggleGhostException(
+		not_null<Window::SessionController*> controller,
+		not_null<PeerData*> peer) {
+	const auto except = !IsGhostException(peer->id);
+	SetGhostException(peer->id, except);
+	controller->showToast(except
+		? u"%1 now sees your read receipts, typing and story views, even "
+			"with ghost mode on."_q.arg(peer->name())
+		: u"Ghost mode covers %1 again."_q.arg(peer->name()));
+}
+
+void ShowGhostChatBox(
+		not_null<Window::SessionController*> controller,
+		not_null<PeerData*> peer) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(u"Ghost in %1"_q.arg(peer->name())));
+		box->setWidth(st::boxWideWidth);
+		box->setNoContentMargin(true);
+		const auto add = [&](const QString &text, int flag) {
+			const auto button = box->addRow(
+				object_ptr<Ui::SettingsButton>(
+					box,
+					rpl::single(text),
+					st::settingsButtonNoIcon),
+				style::margins());
+			const auto on = [=] {
+				return (GhostChatFlags(peer->id) & flag) != 0;
+			};
+			button->toggleOn(rpl::single(
+				on()
+			) | rpl::then(GhostChatsChanges() | rpl::map(on)));
+			button->toggledChanges(
+			) | rpl::on_next([=](bool on) {
+				const auto flags = GhostChatFlags(peer->id);
+				SetGhostChatFlags(peer->id, on ? (flags | flag) : (flags & ~flag));
+			}, button->lifetime());
+		};
+		add(u"Hide read receipts"_q, GhostFlag::Reads);
+		add(u"Hide typing"_q, GhostFlag::Typing);
+		add(u"Watch stories unseen"_q, GhostFlag::Stories);
+		box->addRow(
+			object_ptr<Ui::FlatLabel>(
+				box,
+				rpl::single(u"Online status can only be hidden for "
+					"everyone, in Opal settings."_q),
+				st::boxDividerLabel),
+			st::boxRowPadding + QMargins(0, 8, 0, 8));
+		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+	}));
 }
 
 void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
@@ -152,32 +285,89 @@ void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 				delete list->widgetAt(0);
 			}
 			const auto session = &controller->session();
-			auto peers = std::vector<not_null<PeerData*>>();
-			for (const auto id : Instance().peers) {
-				const auto peerId = DeserializePeerId(id);
-				if (const auto peer = session->data().peerLoaded(peerId)) {
-					peers.push_back(peer);
+			const auto loaded = [&](uint64 id) {
+				return session->data().peerLoaded(DeserializePeerId(id));
+			};
+			const auto label = [&](const QString &text) {
+				list->add(
+					object_ptr<Ui::FlatLabel>(
+						list,
+						rpl::single(text),
+						st::boxDividerLabel),
+					st::boxRowPadding + QMargins(0, 12, 0, 8));
+			};
+			const auto describe = [](int flags) {
+				if (flags == GhostFlag::All) {
+					return u"Reads, typing and stories"_q;
+				}
+				auto parts = QStringList();
+				if (flags & GhostFlag::Reads) {
+					parts.push_back(u"reads"_q);
+				}
+				if (flags & GhostFlag::Typing) {
+					parts.push_back(u"typing"_q);
+				}
+				if (flags & GhostFlag::Stories) {
+					parts.push_back(u"stories"_q);
+				}
+				auto result = parts.join(u", "_q);
+				if (!result.isEmpty()) {
+					result[0] = result[0].toUpper();
+				}
+				return result;
+			};
+			auto ghosts = std::vector<std::pair<not_null<PeerData*>, int>>();
+			for (const auto &[id, flags] : Instance().peers) {
+				if (const auto peer = loaded(id)) {
+					ghosts.emplace_back(peer, flags);
 				}
 			}
-			list->add(
-				object_ptr<Ui::FlatLabel>(
-					list,
-					rpl::single(peers.empty()
-						? u"No ghost chats yet. Right-click a chat and "
-							"choose Ghost mode in this chat."_q
-						: u"These chats get no read receipts, typing or "
-							"story views from you. Click one to turn its "
-							"ghost mode off."_q),
-					st::boxDividerLabel),
-				st::boxRowPadding + QMargins(0, 12, 0, 8));
-			for (const auto &peer : peers) {
+			label(ghosts.empty()
+				? u"No ghost chats yet. Right-click a chat and choose "
+					"Ghost mode in this chat."_q
+				: u"Ghost mode in these chats only. Click one to choose "
+					"what stays hidden there."_q);
+			for (const auto &[peer, flags] : ghosts) {
 				const auto button = list->add(object_ptr<Ui::SettingsButton>(
 					list,
 					rpl::single(peer->name()),
 					st::settingsButtonNoIcon));
+				const auto details = Ui::CreateChild<Ui::FlatLabel>(
+					button,
+					describe(flags),
+					st::settingsUpdateState);
+				details->setAttribute(Qt::WA_TransparentForMouseEvents);
+				button->widthValue() | rpl::on_next([=](int width) {
+					details->moveToRight(
+						st::settingsButtonNoIcon.padding.right(),
+						st::settingsButtonNoIcon.padding.top(),
+						width);
+				}, details->lifetime());
+				const auto raw = peer;
 				button->setClickedCallback([=] {
-					SetGhostChat(peer->id, false);
+					ShowGhostChatBox(controller, raw);
 				});
+			}
+			auto excepted = std::vector<not_null<PeerData*>>();
+			for (const auto id : Instance().except) {
+				if (const auto peer = loaded(id)) {
+					excepted.push_back(peer);
+				}
+			}
+			if (!excepted.empty()) {
+				label(u"Never ghosted: these chats see you even with ghost "
+					"mode on. Click one to remove it."_q);
+				for (const auto &peer : excepted) {
+					const auto button = list->add(
+						object_ptr<Ui::SettingsButton>(
+							list,
+							rpl::single(peer->name()),
+							st::settingsButtonNoIcon));
+					const auto id = peer->id;
+					button->setClickedCallback([=] {
+						SetGhostException(id, false);
+					});
+				}
 			}
 			list->resizeToWidth(st::boxWideWidth);
 		};

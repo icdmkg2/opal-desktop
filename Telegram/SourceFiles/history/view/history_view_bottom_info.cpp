@@ -230,6 +230,11 @@ TextState BottomInfo::textState(
 	).contains(position);
 	if (inTime) {
 		result.cursor = CursorState::Date;
+		if (_data.opalEditHistory) {
+			const auto textItem = view->textItem();
+			result.link = ::Opal::EditHistoryLink(
+				textItem ? not_null(textItem) : item);
+		}
 	}
 	return result;
 }
@@ -514,6 +519,14 @@ void BottomInfo::layoutDateText() {
 	const auto deleted = (_data.flags & kOpalDeletedFlag)
 		? u"deleted "_q
 		: QString();
+	const auto editedWord = (_data.opalEditHistory
+		&& !editedPrimary
+		&& !updated
+		&& (_data.flags & Data::Flag::Edited))
+		? (Opal::Enabled(Opal::Option::EditedIcon)
+			? QString(QChar(0x270E))
+			: tr::lng_edited(tr::now))
+		: QString();
 	const auto edited = deleted + (editedPrimary
 		? QString()
 		: updated
@@ -572,7 +585,24 @@ void BottomInfo::layoutDateText() {
 			.textColor = false,
 		})).append("  ");
 	}
+	const auto dateOffset = (_data.flags & Data::Flag::Sponsored)
+		? -1
+		: (_data.flags & Data::Flag::Imported)
+		? 0
+		: name.isEmpty()
+		? 0
+		: int(name.size() + prefix.size());
+	const auto editedOffset = int(marked.text.size())
+		+ dateOffset
+		+ int(deleted.size());
 	marked.append(full);
+	if (!editedWord.isEmpty() && dateOffset >= 0) {
+		marked.entities.push_back({
+			EntityType::Underline,
+			editedOffset,
+			int(editedWord.size()),
+		});
+	}
 	_authorEditedDate.setMarkedText(
 		st::msgDateTextStyle,
 		marked,
@@ -712,6 +742,9 @@ BottomInfo::Data BottomInfoDataFromMessage(not_null<Message*> message) {
 	if (::Opal::IsDeleted(item)) {
 		result.flags |= kOpalDeletedFlag;
 	}
+	const auto textItem = message->textItem();
+	result.opalEditHistory = (::Opal::EditHistory(
+		textItem ? not_null(textItem) : item) != nullptr);
 	if (item->isSponsored()) {
 		result.flags |= Flag::Sponsored;
 	}

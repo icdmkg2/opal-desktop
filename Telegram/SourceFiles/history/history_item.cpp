@@ -1059,7 +1059,6 @@ HistoryItem::HistoryItem(
 }
 
 HistoryItem::~HistoryItem() {
-	::Opal::ForgetItem(this);
 	_media = nullptr;
 	clearSavedMedia();
 	if (const auto reply = Get<HistoryMessageReply>()) {
