@@ -21,6 +21,14 @@ inline constexpr auto kUpdateRepository = "icdmkg2/opal-desktop";
 // every few hours, while Option::AutoUpdateCheck is on.
 void ScheduleUpdateCheck(not_null<Window::SessionController*> controller);
 
+// A newer release found by any check, empty when there is none. The chats
+// list shows an "Update Opal" button while this is not empty.
+[[nodiscard]] rpl::producer<QString> PendingUpdateValue();
+[[nodiscard]] bool HasPendingUpdate();
+
+// Opens the update box for the pending release.
+void ShowPendingUpdate(not_null<Window::SessionController*> controller);
+
 // Checks now and always reports the result, from the settings page or the
 // command palette.
 void CheckForUpdates(not_null<Window::SessionController*> controller);

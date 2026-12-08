@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_version.h"
 #include "settings.h"
 #include "ui/layers/generic_box.h"
+#include "ui/text/text_entity.h"
 #include "ui/widgets/labels.h"
 #include "window/window_session_controller.h"
 #include "styles/style_boxes.h"
@@ -39,8 +40,9 @@ namespace {
 constexpr auto kFirstCheckDelay = crl::time(20'000);
 constexpr auto kLayerRetryDelay = crl::time(30'000);
 constexpr auto kLayerRetries = 20;
-constexpr auto kCheckPeriod = 6 * 60 * 60; // Seconds between auto checks.
-constexpr auto kNotesLimit = 700;
+constexpr auto kCheckPeriod = 60 * 60; // Seconds between auto checks.
+constexpr auto kRecheckDelay = crl::time(30 * 60 * 1000);
+constexpr auto kNotesLimit = 1600;
 
 const auto kCheckedKey = u"update_checked_at"_q;
 const auto kSkippedKey = u"update_skipped"_q;
@@ -168,12 +170,92 @@ void FetchLatest(Fn<void(std::optional<Release>, bool failed)> done) {
 	});
 }
 
-[[nodiscard]] QString TrimmedNotes(QString notes) {
+[[nodiscard]] rpl::variable<QString> &PendingVersion() {
+	static auto result = rpl::variable<QString>();
+	return result;
+}
+
+[[nodiscard]] std::optional<Release> *PendingRelease() {
+	static auto result = std::optional<Release>();
+	return &result;
+}
+
+void SetPending(const Release &release) {
+	*PendingRelease() = release;
+	PendingVersion() = release.version;
+}
+
+void ClearPending() {
+	*PendingRelease() = std::nullopt;
+	PendingVersion() = QString();
+}
+
+// Turns the GitHub markdown release notes into plain text with bold ranges:
+// "## Title" lines and **bold** spans become bold, "- item" becomes a bullet.
+[[nodiscard]] TextWithEntities FormattedNotes(QString notes) {
 	notes.replace(u"\r\n"_q, u"\n"_q);
-	if (notes.size() > kNotesLimit) {
-		notes = notes.left(kNotesLimit).trimmed() + QString::fromUtf8("…");
+	auto result = TextWithEntities();
+	auto first = true;
+	for (auto line : notes.split(u'\n')) {
+		line = line.trimmed();
+		if (line.isEmpty()) {
+			if (!first && !result.text.endsWith(u"\n\n"_q)) {
+				result.text += u'\n';
+			}
+			continue;
+		}
+		if (result.text.size() > kNotesLimit) {
+			result.text = result.text.trimmed() + QString::fromUtf8("…");
+			break;
+		}
+		if (!first && !result.text.endsWith(u'\n')) {
+			result.text += u'\n';
+		}
+		first = false;
+		auto heading = false;
+		if (line.startsWith(u'#')) {
+			heading = true;
+			while (line.startsWith(u'#')) {
+				line.remove(0, 1);
+			}
+			line = line.trimmed();
+		} else if (line.startsWith(u"- "_q) || line.startsWith(u"* "_q)) {
+			line = QString::fromUtf8("• ") + line.mid(2);
+		}
+		const auto lineStart = result.text.size();
+		auto bold = false;
+		auto boldFrom = 0;
+		auto i = 0;
+		while (i < line.size()) {
+			if (line.mid(i, 2) == u"**"_q) {
+				if (bold) {
+					const auto length = result.text.size() - boldFrom;
+					if (length > 0) {
+						result.entities.push_back(EntityInText(
+							EntityType::Bold,
+							boldFrom,
+							length));
+					}
+				} else {
+					boldFrom = result.text.size();
+				}
+				bold = !bold;
+				i += 2;
+				continue;
+			}
+			if (line[i] != u'`') {
+				result.text += line[i];
+			}
+			++i;
+		}
+		if (heading) {
+			result.entities.push_back(EntityInText(
+				EntityType::Bold,
+				lineStart,
+				result.text.size() - lineStart));
+		}
 	}
-	return notes;
+	return result;
 }
 
 void UpdateBox(
@@ -193,7 +275,7 @@ void UpdateBox(
 		box->addRow(
 			object_ptr<Ui::FlatLabel>(
 				box,
-				rpl::single(TrimmedNotes(release.notes)),
+				rpl::single(FormattedNotes(release.notes)),
 				st::boxDividerLabel),
 			st::boxRowPadding + QMargins(0, 0, 0, 12));
 	}
@@ -321,6 +403,7 @@ void UpdateBox(
 	box->addButton(rpl::single(u"Later"_q), [=] { box->closeBox(); });
 	box->addLeftButton(rpl::single(u"Skip this version"_q), [=] {
 		SetStoredValue(kSkippedKey, version);
+		ClearPending();
 		box->closeBox();
 	});
 }
@@ -352,8 +435,16 @@ void ShowWhenFree(
 
 void ScheduleUpdateCheck(not_null<Window::SessionController*> controller) {
 	const auto weak = base::make_weak(controller);
-	base::call_delayed(kFirstCheckDelay, [=] {
-		if (!weak.get() || !Enabled(Option::AutoUpdateCheck)) {
+	// Checks shortly after start and then keeps checking while Opal runs.
+	// The time of a check is stored only after it succeeded, so a failed or
+	// early attempt never delays the next one.
+	const auto check = std::make_shared<Fn<void()>>();
+	*check = [=] {
+		if (!weak.get()) {
+			return;
+		}
+		base::call_delayed(kRecheckDelay, [=] { (*check)(); });
+		if (!Enabled(Option::AutoUpdateCheck)) {
 			return;
 		}
 		const auto now = base::unixtime::now();
@@ -361,16 +452,23 @@ void ScheduleUpdateCheck(not_null<Window::SessionController*> controller) {
 		if (last > 0 && now - last < kCheckPeriod && now >= last) {
 			return;
 		}
-		SetStoredValue(kCheckedKey, double(now));
 		FetchLatest([=](std::optional<Release> release, bool failed) {
-			if (!release
-				|| !IsNewer(release->version, OpalVersionStr)
-				|| StoredValue(kSkippedKey).toString() == release->version) {
+			if (failed) {
 				return;
 			}
+			SetStoredValue(kCheckedKey, double(base::unixtime::now()));
+			if (!release || !IsNewer(release->version, OpalVersionStr)) {
+				ClearPending();
+				return;
+			} else if (StoredValue(kSkippedKey).toString()
+				== release->version) {
+				return;
+			}
+			SetPending(*release);
 			ShowWhenFree(weak, *release, kLayerRetries);
 		});
-	});
+	};
+	base::call_delayed(kFirstCheckDelay, [=] { (*check)(); });
 }
 
 void CheckForUpdates(not_null<Window::SessionController*> controller) {
@@ -383,13 +481,29 @@ void CheckForUpdates(not_null<Window::SessionController*> controller) {
 		} else if (failed) {
 			strong->showToast(u"Could not reach the update server."_q);
 		} else if (!release || !IsNewer(release->version, OpalVersionStr)) {
+			ClearPending();
 			strong->showToast(u"You have the latest version, Opal %1."_q.arg(
 				QString::fromLatin1(OpalVersionStr)));
 		} else {
 			SetStoredValue(kSkippedKey, QString());
+			SetPending(*release);
 			ShowUpdateBox(strong, *release);
 		}
 	});
+}
+
+rpl::producer<QString> PendingUpdateValue() {
+	return PendingVersion().value();
+}
+
+bool HasPendingUpdate() {
+	return PendingRelease()->has_value();
+}
+
+void ShowPendingUpdate(not_null<Window::SessionController*> controller) {
+	if (const auto release = PendingRelease(); release->has_value()) {
+		ShowUpdateBox(controller, **release);
+	}
 }
 
 } // namespace Opal

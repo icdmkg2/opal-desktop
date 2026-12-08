@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_widget.h"
 
 #include "opal/opal_settings.h"
+#include "opal/opal_updater.h"
 #include "opal/opal_glass_panels.h"
 
 #include "api/api_authorizations.h"
@@ -487,6 +488,18 @@ Widget::Widget(
 		[=] { searchCursorMoved(); },
 		Qt::QueuedConnection); // So getLastText() works already.
 
+	Opal::PendingUpdateValue() | rpl::on_next([=](const QString &) {
+		// A removed pending update drops the button too.
+		if (!Opal::HasPendingUpdate() && _updateTelegram
+			&& (Core::UpdaterDisabled()
+				|| Core::UpdateChecker().state()
+					!= Core::UpdateChecker::State::Ready)) {
+			_updateTelegram.destroy();
+			updateControlsGeometry();
+			return;
+		}
+		checkUpdateStatus();
+	}, lifetime());
 	if (!Core::UpdaterDisabled()) {
 		Core::UpdateChecker checker;
 		rpl::merge(
@@ -2618,26 +2631,32 @@ QPixmap Widget::grabForFolderSlideAnimation() {
 }
 
 void Widget::checkUpdateStatus() {
-	Expects(!Core::UpdaterDisabled());
-
 	if (_layout == Layout::Child) {
 		return;
 	}
 
+	// Opal's own updater (GitHub releases) shows the same button.
 	using Checker = Core::UpdateChecker;
-	if (Checker().state() == Checker::State::Ready) {
+	const auto opal = Opal::HasPendingUpdate();
+	if (opal
+		|| (!Core::UpdaterDisabled()
+			&& Checker().state() == Checker::State::Ready)) {
 		if (_updateTelegram) {
 			return;
 		}
 		_updateTelegram.create(
 			this,
-			tr::lng_update_telegram(tr::now),
+			opal ? u"Update Opal"_q : tr::lng_update_telegram(tr::now),
 			st::dialogsUpdateButton,
 			st::dialogsInstallUpdate,
 			st::dialogsInstallUpdateOver,
 			true);
 		_updateTelegram->show();
-		_updateTelegram->setClickedCallback([] {
+		_updateTelegram->setClickedCallback([=] {
+			if (Opal::HasPendingUpdate()) {
+				Opal::ShowPendingUpdate(controller());
+				return;
+			}
 			Core::checkReadyUpdate();
 			Core::Restart();
 		});
