@@ -1,0 +1,66 @@
+name: Windows build setup
+description: >
+  Prepares a Windows runner for building Opal: ATL for MSVC 14.44, free disk
+  space, cache keys, the MSVC 14.44 x64 environment and NuGet sources.
+  Run it after "Prepare directories" and "Clone" in windows.yml.
+
+runs:
+  using: composite
+  steps:
+    # The runner's Visual Studio ships MSVC 14.44 only as a side-by-side
+    # toolset without ATL, and breakpad needs atlbase.h. Install it before
+    # the clean-up step removes the installer's package cache.
+    - name: Install ATL for MSVC 14.44
+      shell: pwsh
+      run: |
+        $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+        $vs = & "$installer\vswhere.exe" -latest -property installationPath
+        $p = Start-Process "$installer\vs_installer.exe" -Wait -PassThru -ArgumentList `
+          "modify --installPath `"$vs`" --add Microsoft.VisualStudio.Component.VC.14.44.17.14.ATL --quiet --norestart --nocache"
+        if ($p.ExitCode -notin 0, 3010) { exit $p.ExitCode }
+        Get-ChildItem "$vs\VC\Tools\MSVC\14.44*\atlmfc\include\atlbase.h" -ErrorAction Stop
+
+    - name: Clean up preinstalled software
+      shell: pwsh
+      run: |
+        $before = (Get-PSDrive C).Free / 1GB
+        Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+        wsl --shutdown 2> $null
+        Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+        # The _Instances registry is how vswhere finds Visual Studio.
+        Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+        exit 0
+
+    - name: First set up
+      shell: bash
+      run: |
+        SRC="$TBUILD/$REPO_NAME"
+        SDK="$(grep "SDK version" "$SRC/docs/building-win.md" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+        echo "SDK=$SDK" >> $GITHUB_ENV
+
+        { sha256sum "$SRC/$PREPARE_PATH" | awk '{ print $1 }'; echo "$SDK"; } > CACHE_KEY.txt
+        echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+        # prepare.py cherry-picks patches into some libraries.
+        git config --global user.email "ci@example.com"
+        git config --global user.name "CI"
+
+        VERSION="$(sed -nE 's/.*OpalVersionStr = "([^"]+)".*/\1/p' "$SRC/Telegram/SourceFiles/opal/opal_version.h")"
+        echo "OPAL_VERSION=$VERSION" >> $GITHUB_ENV
+        echo "Opal version: $VERSION"
+
+    - uses: Eden-CI/msvc-dev-cmd@master
+      name: Native Tools Command Prompt
+      with:
+        arch: x64
+        sdk: ${{ env.SDK }}
+        toolset: '14.44'
+
+    - name: NuGet sources
+      shell: cmd
+      run: |
+        nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+        nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0

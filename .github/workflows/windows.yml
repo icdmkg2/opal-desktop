@@ -1,0 +1,234 @@
+name: Windows
+
+# Checks that Opal still builds for Windows x64. Releases are not made here:
+# they are built on the owner's PC with release.ps1, which uploads a draft.
+#
+# - Pushes to main and manual runs build a Release Opal.exe (with Telegram's
+#   test API credentials) and the installer, and upload them as an artifact.
+# - Every Monday a run only restores the library caches, so GitHub does not
+#   delete them after 7 days unused and the next build is not a cold one.
+#
+# Caches made on main are shared with every branch, so the cold build of the
+# libraries happens once, on main.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'LEGAL'
+      - 'changelog.txt'
+      - 'snap/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/CONTRIBUTING.md'
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  REPO_NAME: opal-desktop
+  PREPARE_PATH: Telegram/build/prepare/prepare.py
+
+# A cold build of Qt, WebRTC and the other libraries takes longer than the six
+# hours a GitHub job may run, so they are built in up to two jobs that each
+# save their progress to the cache, even when they run out of time; prepare.py
+# skips every library that is already built. The build job then restores the
+# complete set and only compiles Opal. Once the complete set is cached, the
+# library jobs restore it and finish in minutes.
+#
+# A complete set is cached under "-done". Partial sets get the run, attempt
+# and job, because a cache key cannot be overwritten.
+
+jobs:
+  libraries-1:
+    name: Libraries (part 1)
+    runs-on: windows-latest
+    timeout-minutes: 355
+    outputs:
+      done: ${{ steps.result.outputs.done }}
+    defaults:
+      run:
+        shell: cmd
+    steps: &library-steps
+      # prepare.py expects ../Libraries/win64 and ../ThirdParty next to the
+      # repository. They are large, so they live on C: and are linked in.
+      # The repository itself is a real folder in the workspace: cloning
+      # through a symlink is what broke the old upstream workflow, because
+      # actions/checkout then cannot attach its token and a private repo
+      # fetch fails with "could not read Username".
+      - name: Prepare directories
+        run: |
+          mkdir C:\TBuild\Libraries\win64
+          mkdir C:\TBuild\ThirdParty
+          mkdir %GITHUB_WORKSPACE%\TBuild
+          mklink /d %GITHUB_WORKSPACE%\TBuild\Libraries C:\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild\ThirdParty C:\TBuild\ThirdParty
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+
+      - name: Clone
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          path: TBuild/${{ env.REPO_NAME }}
+
+      - name: Set up
+        uses: ./TBuild/opal-desktop/.github/actions/windows-setup
+
+      - name: Restore ThirdParty
+        id: third-party
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\TBuild\ThirdParty
+          key: ${{ runner.os }}-x64-third-party-${{ env.CACHE_KEY }}-done
+          restore-keys: |
+            ${{ runner.os }}-x64-third-party-${{ env.CACHE_KEY }}-
+
+      - name: Restore libraries
+        id: libs
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\TBuild\Libraries\win64
+          key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-done
+          restore-keys: |
+            ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-
+
+      - name: Libraries
+        id: libraries
+        # A scheduled run only keeps the caches alive; it never starts a
+        # cold build.
+        if: >-
+          github.event_name != 'schedule'
+          && (steps.libs.outputs.cache-hit != 'true'
+          || steps.third-party.outputs.cache-hit != 'true')
+        # Stops early enough to leave time for saving the progress.
+        timeout-minutes: 305
+        continue-on-error: true
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent
+
+      - name: Result
+        id: result
+        if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.libraries.outcome }}" = "success" ] || [ "${{ steps.libraries.outcome }}" = "skipped" -a "${{ steps.libs.outputs.cache-hit }}" = "true" ]; then
+            echo "done=true" >> $GITHUB_OUTPUT
+            echo "SUFFIX=done" >> $GITHUB_ENV
+            echo "All libraries are built."
+          else
+            echo "done=false" >> $GITHUB_OUTPUT
+            echo "SUFFIX=partial-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}" >> $GITHUB_ENV
+            echo "Libraries are not finished yet; the progress is saved for the next job."
+          fi
+
+      - name: Save ThirdParty
+        if: always() && steps.libraries.outcome != 'skipped' && steps.third-party.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\TBuild\ThirdParty
+          key: ${{ runner.os }}-x64-third-party-${{ env.CACHE_KEY }}-${{ env.SUFFIX }}
+
+      - name: Save libraries
+        if: always() && steps.libraries.outcome != 'skipped' && steps.libs.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\TBuild\Libraries\win64
+          key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-${{ env.SUFFIX }}
+
+  libraries-2:
+    name: Libraries (part 2)
+    needs: libraries-1
+    if: github.event_name != 'schedule' && needs.libraries-1.outputs.done != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 355
+    outputs:
+      done: ${{ steps.result.outputs.done }}
+    defaults:
+      run:
+        shell: cmd
+    steps: *library-steps
+
+  build:
+    name: Build (x64, Release)
+    needs: [libraries-1, libraries-2]
+    if: >-
+      !cancelled() && github.event_name != 'schedule'
+      && (needs.libraries-1.outputs.done == 'true'
+      || needs.libraries-2.outputs.done == 'true')
+    runs-on: windows-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - name: Prepare directories
+        run: |
+          mkdir C:\TBuild\Libraries\win64
+          mkdir C:\TBuild\ThirdParty
+          mkdir %GITHUB_WORKSPACE%\TBuild
+          mklink /d %GITHUB_WORKSPACE%\TBuild\Libraries C:\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild\ThirdParty C:\TBuild\ThirdParty
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+
+      - name: Clone
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          path: TBuild/${{ env.REPO_NAME }}
+
+      - name: Set up
+        uses: ./TBuild/opal-desktop/.github/actions/windows-setup
+
+      - name: Restore ThirdParty
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\TBuild\ThirdParty
+          key: ${{ runner.os }}-x64-third-party-${{ env.CACHE_KEY }}-done
+          fail-on-cache-miss: true
+
+      - name: Restore libraries
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\TBuild\Libraries\win64
+          key: ${{ runner.os }}-x64-libs-release-${{ env.CACHE_KEY }}-done
+          fail-on-cache-miss: true
+
+      - name: Opal build
+        run: |
+          cd %TBUILD%\%REPO_NAME%\Telegram
+          call configure.bat x64 -D TDESKTOP_API_TEST=ON ^
+            -D CMAKE_CONFIGURATION_TYPES=Release
+          if errorlevel 1 exit /b 1
+          cmake --build ..\out --config Release --target Telegram --parallel
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y | Out-Null
+            $iscc = Get-Command "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc.Source "$env:TBUILD\$env:REPO_NAME\Telegram\build\opal_setup.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = "$env:TBUILD\$env:REPO_NAME\out\Release"
+          New-Item -ItemType Directory artifact | Out-Null
+          Copy-Item "$out\Opal.exe", "$out\OpalSetup-x64-$env:OPAL_VERSION.exe" artifact\
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Opal-x64-${{ env.OPAL_VERSION }}
+          path: artifact\
+          retention-days: 7
+          if-no-files-found: error
