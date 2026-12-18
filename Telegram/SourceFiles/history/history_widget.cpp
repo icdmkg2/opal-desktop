@@ -7929,8 +7929,15 @@ void HistoryWidget::moveFieldControls() {
 		_tabbedPanel->moveBottomRight(buttonsBottom, width());
 	}
 	if (_attachBotsMenu) {
+		// Opal: the compose bar is an inset floating pill, so anchor the
+		// menu to the attach button instead of the widget's left edge
+		// (upstream puts it at 0, where the button sits there).
+		const auto menuLeft = _attachToggle->x() - st::historySendRight;
 		_attachBotsMenu->moveToLeft(
-			0,
+			std::clamp(
+				menuLeft,
+				0,
+				std::max(width() - _attachBotsMenu->width(), 0)),
 			buttonsBottom - _attachBotsMenu->height());
 	}
 

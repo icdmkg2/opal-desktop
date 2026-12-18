@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "menu/menu_send.h"
+#include "opal/opal_lang.h"
 
 #include "api/api_common.h"
 #include "apiwrap.h"
@@ -789,7 +790,7 @@ FillMenuResult FillSendMenu(
 	}
 	if (sending && details.translate) {
 		menu->addAction(
-			u"Translate before sending..."_q,
+			Opal::Tr(u"Translate before sending..."_q),
 			details.translate,
 			&st::menuIconTranslate);
 	}

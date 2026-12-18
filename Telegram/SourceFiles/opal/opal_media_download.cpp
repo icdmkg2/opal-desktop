@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_media_download.h"
+#include "opal/opal_lang.h"
 
 #include "apiwrap.h"
 #include "core/application.h"
@@ -132,7 +133,7 @@ void FlushPhotos(const std::shared_ptr<State> &state) {
 		}
 	}
 	if (state->listed && photos.empty()) {
-		Toast(state, u"All media saved to %1."_q.arg(
+		Toast(state, Opal::Tr(u"All media saved to %1."_q).arg(
 			QDir::toNativeSeparators(state->folder.absolutePath())));
 		crl::on_main([=] { state->lifetime.destroy(); });
 	}
@@ -176,7 +177,7 @@ void Add(const std::shared_ptr<State> &state, not_null<HistoryItem*> item) {
 void RequestNext(const std::shared_ptr<State> &state) {
 	if (state->typeIndex >= int(kTypes.size())) {
 		state->listed = true;
-		Toast(state, u"Downloading %1 files and %2 photos…"_q
+		Toast(state, Opal::Tr(u"Downloading %1 files and %2 photos…"_q)
 			.arg(state->files)
 			.arg(state->photos.size() + state->photosSaved));
 		FlushPhotos(state);
@@ -240,7 +241,7 @@ void DownloadAllMedia(
 	const auto weak = base::make_weak(controller);
 	FileDialog::GetFolder(
 		controller->widget().get(),
-		u"Download all media to…"_q,
+		Opal::Tr(u"Download all media to…"_q),
 		QString(),
 		[=](QString &&folder) {
 			const auto strong = weak.get();
@@ -260,7 +261,7 @@ void DownloadAllMedia(
 			session->lifetime().add([=] {
 				state->lifetime.destroy();
 			});
-			strong->showToast(u"Collecting the chat's media…"_q);
+			strong->showToast(Opal::Tr(u"Collecting the chat's media…"_q));
 			RequestNext(state);
 		});
 }

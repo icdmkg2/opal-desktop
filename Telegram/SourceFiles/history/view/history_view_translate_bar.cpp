@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_translate_bar.h"
+#include "opal/opal_lang.h"
 
 #include "boxes/translate_box.h"
 #include "chat_helpers/stickers_lottie.h"
@@ -503,8 +504,8 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 		const auto peerId = history->peer->id;
 		const auto automatic = Opal::IsAutoTranslateChat(peerId);
 		_menu->addAction(automatic
-			? u"Stop translating automatically"_q
-			: u"Always translate this chat"_q, [=] {
+			? Opal::Tr(u"Stop translating automatically"_q)
+			: Opal::Tr(u"Always translate this chat"_q), [=] {
 			Opal::SetAutoTranslateChat(peerId, !automatic);
 			if (!automatic && !history->translatedTo()) {
 				history->translateTo(to);

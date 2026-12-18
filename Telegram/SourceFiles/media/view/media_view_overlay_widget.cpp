@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/view/media_view_overlay_widget.h"
+#include "opal/opal_lang.h"
 #include "opal/opal_settings.h"
 #include "opal/opal_ghost.h"
 
@@ -2527,20 +2528,20 @@ void OverlayWidget::fillContextMenuActions(
 		const auto stealth = Opal::GhostStoriesFor(peerId);
 		const auto global = Opal::Enabled(Opal::Option::GhostStories);
 		addAction(stealth
-			? u"Stop stealth viewing"_q
-			: u"Stealth viewing"_q, [=] {
+			? Opal::Tr(u"Stop stealth viewing"_q)
+			: Opal::Tr(u"Stealth viewing"_q), [=] {
 			if (stealth && !global) {
-				uiShow()->showToast(u"Ghost mode is on for this chat, so "
+				uiShow()->showToast(Opal::Tr(u"Ghost mode is on for this chat, so "
 					"its stories stay stealth. Turn it off from the "
-					"chat menu."_q);
+					"chat menu."_q));
 				return;
 			}
 			Opal::SetEnabled(Opal::Option::GhostStories, !stealth);
 			uiShow()->showToast(stealth
-				? u"Stealth viewing is off. Stories you open now count "
-					"as viewed."_q
-				: u"Stealth viewing is on. Nobody sees that you "
-					"watched their stories."_q);
+				? Opal::Tr(u"Stealth viewing is off. Stories you open now count "
+					"as viewed."_q)
+				: Opal::Tr(u"Stealth viewing is on. Nobody sees that you "
+					"watched their stories."_q));
 		}, &st::mediaMenuIconStealth);
 	}
 	const auto canDelete = [&] {

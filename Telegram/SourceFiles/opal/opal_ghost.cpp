@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_ghost.h"
+#include "opal/opal_lang.h"
 
 #include "data/data_peer.h"
 #include "data/data_session.h"
@@ -216,9 +217,9 @@ void ToggleGhostChat(
 	const auto ghost = !IsGhostChat(peer->id);
 	SetGhostChat(peer->id, ghost);
 	controller->showToast(ghost
-		? u"Ghost mode is on in %1: no read receipts, typing or story "
-			"views go out here."_q.arg(peer->name())
-		: u"Ghost mode is off in %1."_q.arg(peer->name()));
+		? Opal::Tr(u"Ghost mode is on in %1: no read receipts, typing or story "
+			"views go out here."_q).arg(peer->name())
+		: Opal::Tr(u"Ghost mode is off in %1."_q).arg(peer->name()));
 }
 
 void ToggleGhostException(
@@ -227,16 +228,16 @@ void ToggleGhostException(
 	const auto except = !IsGhostException(peer->id);
 	SetGhostException(peer->id, except);
 	controller->showToast(except
-		? u"%1 now sees your read receipts, typing and story views, even "
-			"with ghost mode on."_q.arg(peer->name())
-		: u"Ghost mode covers %1 again."_q.arg(peer->name()));
+		? Opal::Tr(u"%1 now sees your read receipts, typing and story views, even "
+			"with ghost mode on."_q).arg(peer->name())
+		: Opal::Tr(u"Ghost mode covers %1 again."_q).arg(peer->name()));
 }
 
 void ShowGhostChatBox(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Ghost in %1"_q.arg(peer->name())));
+		box->setTitle(rpl::single(Opal::Tr(u"Ghost in %1"_q).arg(peer->name())));
 		box->setWidth(st::boxWideWidth);
 		box->setNoContentMargin(true);
 		const auto add = [&](const QString &text, int flag) {
@@ -258,14 +259,14 @@ void ShowGhostChatBox(
 				SetGhostChatFlags(peer->id, on ? (flags | flag) : (flags & ~flag));
 			}, button->lifetime());
 		};
-		add(u"Hide read receipts"_q, GhostFlag::Reads);
-		add(u"Hide typing"_q, GhostFlag::Typing);
-		add(u"Watch stories unseen"_q, GhostFlag::Stories);
+		add(Opal::Tr(u"Hide read receipts"_q), GhostFlag::Reads);
+		add(Opal::Tr(u"Hide typing"_q), GhostFlag::Typing);
+		add(Opal::Tr(u"Watch stories unseen"_q), GhostFlag::Stories);
 		box->addRow(
 			object_ptr<Ui::FlatLabel>(
 				box,
-				rpl::single(u"Online status can only be hidden for "
-					"everyone, in Opal settings."_q),
+				rpl::single(Opal::Tr(u"Online status can only be hidden for "
+					"everyone, in Opal settings."_q)),
 				st::boxDividerLabel),
 			st::boxRowPadding + QMargins(0, 8, 0, 8));
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
@@ -274,7 +275,7 @@ void ShowGhostChatBox(
 
 void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Ghost chats"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Ghost chats"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setNoContentMargin(true);
 		const auto list = box->addRow(
@@ -298,7 +299,7 @@ void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 			};
 			const auto describe = [](int flags) {
 				if (flags == GhostFlag::All) {
-					return u"Reads, typing and stories"_q;
+					return Opal::Tr(u"Reads, typing and stories"_q);
 				}
 				auto parts = QStringList();
 				if (flags & GhostFlag::Reads) {
@@ -323,10 +324,10 @@ void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 				}
 			}
 			label(ghosts.empty()
-				? u"No ghost chats yet. Right-click a chat and choose "
-					"Ghost mode in this chat."_q
-				: u"Ghost mode in these chats only. Click one to choose "
-					"what stays hidden there."_q);
+				? Opal::Tr(u"No ghost chats yet. Right-click a chat and choose "
+					"Ghost mode in this chat."_q)
+				: Opal::Tr(u"Ghost mode in these chats only. Click one to choose "
+					"what stays hidden there."_q));
 			for (const auto &[peer, flags] : ghosts) {
 				const auto button = list->add(object_ptr<Ui::SettingsButton>(
 					list,
@@ -355,8 +356,8 @@ void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 				}
 			}
 			if (!excepted.empty()) {
-				label(u"Never ghosted: these chats see you even with ghost "
-					"mode on. Click one to remove it."_q);
+				label(Opal::Tr(u"Never ghosted: these chats see you even with ghost "
+					"mode on. Click one to remove it."_q));
 				for (const auto &peer : excepted) {
 					const auto button = list->add(
 						object_ptr<Ui::SettingsButton>(

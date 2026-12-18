@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_cloud.h"
+#include "opal/opal_lang.h"
 
 #include "base/timer.h"
 #include "base/unixtime.h"
@@ -85,7 +86,7 @@ constexpr auto kMaxBody = 5000;
 	const auto version = QSysInfo::productVersion();
 	return u"Opal/%1 (%2%3)"_q.arg(
 		QString::fromLatin1(OpalVersionStr),
-		system.isEmpty() ? u"Unknown"_q : system,
+		system.isEmpty() ? Opal::Tr(u"Unknown"_q) : system,
 		version.isEmpty() ? QString() : (u" "_q + version));
 }
 
@@ -168,23 +169,23 @@ void Delete(const QString &path, Fn<void(Answer)> done) {
 
 [[nodiscard]] QString ErrorText(const Answer &answer) {
 	if (answer.network) {
-		return u"Could not reach opal.orreinis.me. Check your connection."_q;
+		return Opal::Tr(u"Could not reach opal.orreinis.me. Check your connection."_q);
 	} else if (answer.status == 401) {
-		return u"Your cloud session ended. Link your account again."_q;
+		return Opal::Tr(u"Your cloud session ended. Link your account again."_q);
 	} else if (answer.status == 413 || answer.status == 507) {
 		// "Over 5 MB" or "the server is full": the server says which.
 		const auto error = answer.json.object().value(u"error"_q).toString();
 		return !error.isEmpty()
 			? error.left(200)
 			: (answer.status == 413)
-			? u"This backup is too big for the cloud (5 MB at most)."_q
-			: u"The cloud is full right now. Try again later."_q;
+			? Opal::Tr(u"This backup is too big for the cloud (5 MB at most)."_q)
+			: Opal::Tr(u"The cloud is full right now. Try again later."_q);
 	} else if (answer.status == 429) {
-		return u"Too many tries. Wait a minute and try again."_q;
+		return Opal::Tr(u"Too many tries. Wait a minute and try again."_q);
 	}
 	const auto error = answer.json.object().value(u"error"_q).toString();
 	return error.isEmpty()
-		? u"The cloud answered with an error (%1)."_q.arg(answer.status)
+		? Opal::Tr(u"The cloud answered with an error (%1)."_q).arg(answer.status)
 		: error;
 }
 
@@ -229,7 +230,7 @@ void StartLinkPolling(
 		if (state->done || state->waiting) {
 			return;
 		} else if (crl::now() - state->started > kPollTimeout) {
-			say(u"The code expired. Close this and try again."_q);
+			say(Opal::Tr(u"The code expired. Close this and try again."_q));
 			StopLinkWait(state);
 			return;
 		}
@@ -249,7 +250,7 @@ void StartLinkPolling(
 				|| answer.status == 410
 				|| (answer.status == 200 && status == u"expired"_q)) {
 				// A bad or old code. (429 is the rate limit: keep polling.)
-				say(u"The code expired. Close this and try again."_q);
+				say(Opal::Tr(u"The code expired. Close this and try again."_q));
 				StopLinkWait(state);
 				return;
 			} else if (answer.status != 200 || status != u"ok"_q) {
@@ -263,7 +264,7 @@ void StartLinkPolling(
 				state->box->closeBox();
 			}
 			if (const auto strong = state->controller.get()) {
-				strong->showToast(u"Opal Cloud is linked to %1."_q.arg(name));
+				strong->showToast(Opal::Tr(u"Opal Cloud is linked to %1."_q).arg(name));
 			}
 			StopLinkWait(state);
 		});
@@ -281,15 +282,15 @@ void ShowLinkBox(
 	StartLinkPolling(state, nonce);
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		state->box = box.get();
-		box->setTitle(rpl::single(u"Link your Telegram account"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Link your Telegram account"_q)));
 		box->setWidth(st::boxWideWidth);
 		state->status = box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			rpl::single(u"Confirm in Telegram: press Sign in in the Opal "
+			rpl::single(Opal::Tr(u"Confirm in Telegram: press Sign in in the Opal "
 				"Cloud bot chat. Only your name and Telegram id are shared; "
-				"backups stay end-to-end encrypted."_q),
+				"backups stay end-to-end encrypted."_q)),
 			st::boxLabel));
-		box->addButton(rpl::single(u"Open the bot again"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Open the bot again"_q)), [=] {
 			if (const auto strong = weak.get()) {
 				UrlClickHandler::Open(
 					link,
@@ -325,8 +326,8 @@ void ShowRestoreList(
 				u"envelope"_q).toString().toUtf8();
 			AskBackupPassword(
 				strong,
-				u"Backup password"_q,
-				u"Enter the password this backup was made with."_q,
+				Opal::Tr(u"Backup password"_q),
+				Opal::Tr(u"Enter the password this backup was made with."_q),
 				false,
 				[=](QString password) {
 					OpenBackupAsync(password, envelope, [=](
@@ -335,25 +336,25 @@ void ShowRestoreList(
 						if (!strong) {
 							return;
 						} else if (!plain) {
-							strong->showToast(u"Wrong password."_q);
+							strong->showToast(Opal::Tr(u"Wrong password."_q));
 							return;
 						}
 						strong->showToast((RestoreBackup(*plain)
 								== RestoreResult::Done)
-							? u"Backup restored from the cloud."_q
-							: u"This backup could not be read."_q);
+							? Opal::Tr(u"Backup restored from the cloud."_q)
+							: Opal::Tr(u"This backup could not be read."_q));
 					});
 				});
 		});
 	};
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Restore from the cloud"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Restore from the cloud"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setNoContentMargin(true);
 		if (backups.isEmpty()) {
 			box->addRow(object_ptr<Ui::FlatLabel>(
 				box,
-				rpl::single(u"No cloud backups yet."_q),
+				rpl::single(Opal::Tr(u"No cloud backups yet."_q)),
 				st::boxLabel),
 				st::boxRowPadding + QMargins(0, 12, 0, 12));
 		}
@@ -522,7 +523,7 @@ void ShowPostsBox(
 		if (posts.empty()) {
 			box->addRow(object_ptr<Ui::FlatLabel>(
 				box,
-				u"Nothing posted yet."_q,
+				Opal::Tr(u"Nothing posted yet."_q),
 				st::boxLabel));
 		}
 		auto first = true;
@@ -578,7 +579,7 @@ void ShowPostsBox(
 				const auto button = box->addRow(
 					object_ptr<Ui::RoundButton>(
 						box,
-						rpl::single(u"Open %1"_q.arg(url.host())),
+						rpl::single(Opal::Tr(u"Open %1"_q).arg(url.host())),
 						st::defaultLightButton),
 					st::boxRowPadding + QMargins(0, 8, 0, 0));
 				button->setTextTransform(
@@ -632,7 +633,7 @@ void FetchAnnouncements(base::weak_ptr<Window::SessionController> weak) {
 		if (!strong || fresh.empty()) {
 			return;
 		}
-		ShowPostsBox(strong, std::move(fresh), u"News from Opal"_q);
+		ShowPostsBox(strong, std::move(fresh), Opal::Tr(u"News from Opal"_q));
 	});
 }
 
@@ -660,10 +661,10 @@ void FetchAnnouncements(base::weak_ptr<Window::SessionController> weak) {
 
 [[nodiscard]] QString AutoEveryText(int hours) {
 	return (hours == 168)
-		? u"Every week"_q
+		? Opal::Tr(u"Every week"_q)
 		: (hours == 720)
-		? u"Every month"_q
-		: u"Every day"_q;
+		? Opal::Tr(u"Every month"_q)
+		: Opal::Tr(u"Every day"_q);
 }
 
 [[nodiscard]] bool AutoDue() {
@@ -674,18 +675,18 @@ void FetchAnnouncements(base::weak_ptr<Window::SessionController> weak) {
 
 [[nodiscard]] QString AutoStatusText() {
 	if (!AutoOn()) {
-		return u"Back up on a schedule without being asked each time. "
+		return Opal::Tr(u"Back up on a schedule without being asked each time. "
 			"Your backup password is kept on this PC, protected by your "
 			"Windows account. Backups stay end-to-end encrypted, and the "
-			"cloud keeps your 10 latest."_q;
+			"cloud keeps your 10 latest."_q);
 	}
 	const auto last = StoredValue(kAutoLastKey).toVariant().toLongLong();
 	const auto status = StoredValue(kAutoStatusKey).toString();
 	auto result = last
-		? u"Last automatic backup: %1."_q.arg(QLocale().toString(
+		? Opal::Tr(u"Last automatic backup: %1."_q).arg(QLocale().toString(
 			QDateTime::fromSecsSinceEpoch(last),
 			QLocale::ShortFormat))
-		: u"No automatic backup yet."_q;
+		: Opal::Tr(u"No automatic backup yet."_q);
 	if (!status.isEmpty()) {
 		result += ' ' + status;
 	}
@@ -716,7 +717,7 @@ void RunAutoBackup(bool force = false) {
 		SetStoredValue(kAutoOnKey, false);
 		SetStoredValue(
 			kAutoStatusKey,
-			u"Turned off: the backup password couldn't be read."_q);
+			Opal::Tr(u"Turned off: the backup password couldn't be read."_q));
 		return;
 	}
 	running = true;
@@ -726,8 +727,8 @@ void RunAutoBackup(bool force = false) {
 		if (sealed.isEmpty() || sealed.size() > kMaxEnvelope) {
 			running = false;
 			SetStoredValue(kAutoStatusKey, sealed.isEmpty()
-				? u"Couldn't encrypt the backup."_q
-				: u"Too big for the cloud. Turn off the vault."_q);
+				? Opal::Tr(u"Couldn't encrypt the backup."_q)
+				: Opal::Tr(u"Too big for the cloud. Turn off the vault."_q));
 			return;
 		}
 		auto body = QJsonObject();
@@ -750,17 +751,17 @@ void EnableAutoBackup(not_null<Window::SessionController*> controller) {
 	const auto weak = base::make_weak(controller);
 	AskBackupPassword(
 		controller,
-		u"Backup password"_q,
-		u"Scheduled backups use this password. It is kept on this PC, "
+		Opal::Tr(u"Backup password"_q),
+		Opal::Tr(u"Scheduled backups use this password. It is kept on this PC, "
 			"protected by your Windows account, so they can run without "
-			"asking. Use the same one as your other backups."_q,
+			"asking. Use the same one as your other backups."_q),
 		true,
 		[=](QString password) {
 			const auto wrapped = ProtectForThisPc(password.toUtf8());
 			if (wrapped.isEmpty()) {
 				if (const auto strong = weak.get()) {
 					strong->showToast(
-						u"Couldn't keep the password safely on this PC."_q);
+						Opal::Tr(u"Couldn't keep the password safely on this PC."_q));
 				}
 				return;
 			}
@@ -782,7 +783,7 @@ void DisableAutoBackup() {
 
 void ShowAutoScheduleBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Backup schedule"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Backup schedule"_q)));
 		box->setWidth(st::boxWideWidth);
 		const auto group = std::make_shared<Ui::RadiobuttonGroup>(
 			AutoEveryHours());
@@ -796,7 +797,7 @@ void ShowAutoScheduleBox(not_null<Window::SessionController*> controller) {
 					st::defaultBoxCheckbox),
 				st::boxRowPadding + QMargins(0, 6, 0, 6));
 		}
-		box->addButton(rpl::single(u"Save"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Save"_q)), [=] {
 			SetStoredValue(kAutoEveryKey, group->current());
 			box->closeBox();
 		});
@@ -876,26 +877,26 @@ void ShowAutoScheduleBox(not_null<Window::SessionController*> controller) {
 void ShowSignInPrompt(not_null<Window::SessionController*> controller) {
 	const auto weak = base::make_weak(controller);
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Sign in to Opal Cloud"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Sign in to Opal Cloud"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->addRow(
 			MakeCloudBanner(
 				box,
 				rpl::single(u"Opal Cloud"_q),
-				rpl::single(u"End-to-end encrypted backups"_q),
+				rpl::single(Opal::Tr(u"End-to-end encrypted backups"_q)),
 				96),
 			st::boxRowPadding + QMargins(0, 4, 0, 10));
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			u"Keep an end-to-end encrypted backup of your Opal settings, "
+			Opal::Tr(u"Keep an end-to-end encrypted backup of your Opal settings, "
 				"themes and vault on opal.orreinis.me. You sign in with "
 				"Telegram, and only your backup password can open the "
-				"backups."_q,
+				"backups."_q),
 			st::boxLabel));
 		const auto never = box->addRow(
 			object_ptr<Ui::Checkbox>(
 				box,
-				u"Don't ask again"_q,
+				Opal::Tr(u"Don't ask again"_q),
 				false,
 				st::defaultBoxCheckbox),
 			st::boxRowPadding + QMargins(0, 12, 0, 0));
@@ -904,14 +905,14 @@ void ShowSignInPrompt(not_null<Window::SessionController*> controller) {
 				SetStoredValue(kPromptOffKey, true);
 			}
 		};
-		box->addButton(rpl::single(u"Sign in with Telegram"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Sign in with Telegram"_q)), [=] {
 			remember();
 			box->closeBox();
 			if (const auto strong = weak.get()) {
 				CloudLink(strong);
 			}
 		});
-		box->addButton(rpl::single(u"Not now"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Not now"_q)), [=] {
 			remember();
 			box->closeBox();
 		});
@@ -951,7 +952,7 @@ void CloudLink(not_null<Window::SessionController*> controller) {
 			return;
 		} else if (!link.startsWith(u"https://t.me/"_q)) {
 			// Only ever open a Telegram bot link from this answer.
-			strong->showToast(u"The cloud gave an unexpected link."_q);
+			strong->showToast(Opal::Tr(u"The cloud gave an unexpected link."_q));
 			return;
 		}
 		ShowLinkBox(strong, nonce, link);
@@ -961,39 +962,39 @@ void CloudLink(not_null<Window::SessionController*> controller) {
 void CloudUnlink(not_null<Window::SessionController*> controller) {
 	const auto weak = base::make_weak(controller);
 	controller->show(Ui::MakeConfirmBox({
-		.text = u"Unlink cloud backup on this PC? Your backups stay in the "
-			"cloud; manage or delete them on opal.orreinis.me/account."_q,
+		.text = Opal::Tr(u"Unlink cloud backup on this PC? Your backups stay in the "
+			"cloud; manage or delete them on opal.orreinis.me/account."_q),
 		.confirmed = [=](Fn<void()> close) {
 			Post(u"/auth/logout"_q, QJsonObject(), [](Answer) {});
 			SetStoredValue(kSessionKey, QJsonValue());
 			SetStoredValue(kUserKey, QJsonValue());
 			close();
 			if (const auto strong = weak.get()) {
-				strong->showToast(u"Cloud backup unlinked."_q);
+				strong->showToast(Opal::Tr(u"Cloud backup unlinked."_q));
 			}
 		},
-		.confirmText = u"Unlink"_q,
+		.confirmText = Opal::Tr(u"Unlink"_q),
 	}));
 }
 
 void CloudBackupNow(not_null<Window::SessionController*> controller) {
 	const auto weak = base::make_weak(controller);
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Back up to the cloud"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Back up to the cloud"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			rpl::single(u"Your Opal preferences, colors, snippets, "
+			rpl::single(Opal::Tr(u"Your Opal preferences, colors, snippets, "
 				"bookmarks and folders are encrypted on this PC with your "
 				"backup password, then uploaded. The server can't read "
-				"them, and can't recover a forgotten password."_q),
+				"them, and can't recover a forgotten password."_q)),
 			st::boxLabel));
 		const auto vault = box->addRow(object_ptr<Ui::Checkbox>(
 			box,
-			u"Include the vault (%1 messages)"_q.arg(VaultCount()),
+			Opal::Tr(u"Include the vault (%1 messages)"_q).arg(VaultCount()),
 			true,
 			st::defaultBoxCheckbox));
-		box->addButton(rpl::single(u"Continue"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Continue"_q)), [=] {
 			const auto withVault = vault->checked();
 			const auto plain = BuildBackup({ .vault = withVault });
 			box->closeBox();
@@ -1003,9 +1004,9 @@ void CloudBackupNow(not_null<Window::SessionController*> controller) {
 			}
 			AskBackupPassword(
 				strong,
-				u"Backup password"_q,
-				u"Use the same password each time, so any of your backups "
-					"opens with it."_q,
+				Opal::Tr(u"Backup password"_q),
+				Opal::Tr(u"Use the same password each time, so any of your backups "
+					"opens with it."_q),
 				true,
 				[=](QString password) {
 					SealBackupAsync(password, plain, [=](QByteArray sealed) {
@@ -1014,14 +1015,14 @@ void CloudBackupNow(not_null<Window::SessionController*> controller) {
 							return;
 						} else if (sealed.isEmpty()) {
 							strong->showToast(
-								u"Could not encrypt the backup."_q);
+								Opal::Tr(u"Could not encrypt the backup."_q));
 							return;
 						} else if (sealed.size() > kMaxEnvelope) {
-							strong->showToast(u"This backup is too big for "
-								"the cloud. Try without the vault."_q);
+							strong->showToast(Opal::Tr(u"This backup is too big for "
+								"the cloud. Try without the vault."_q));
 							return;
 						}
-						strong->showToast(u"Uploading the backup..."_q);
+						strong->showToast(Opal::Tr(u"Uploading the backup..."_q));
 						auto body = QJsonObject();
 						body.insert(u"device"_q, DeviceName());
 						body.insert(u"kind"_q, withVault
@@ -1034,7 +1035,7 @@ void CloudBackupNow(not_null<Window::SessionController*> controller) {
 							if (const auto strong = weak.get()) {
 								strong->showToast((answer.status == 200
 										|| answer.status == 201)
-									? u"Backed up to the cloud."_q
+									? Opal::Tr(u"Backed up to the cloud."_q)
 									: ErrorText(answer));
 							}
 						});
@@ -1126,7 +1127,7 @@ void ShowAnnouncements(not_null<Window::SessionController*> controller) {
 				SetStoredValue(kAnnounceSeenKey, double(highest));
 			}
 		}
-		ShowPostsBox(strong, StoredPosts(), u"Opal news"_q);
+		ShowPostsBox(strong, StoredPosts(), Opal::Tr(u"Opal news"_q));
 	});
 }
 
@@ -1196,18 +1197,18 @@ void AddCloudBackupSection(
 			container,
 			CloudLinkedValue() | rpl::map([](bool linked) {
 				return linked
-					? u"Signed in"_q
-					: u"Not signed in"_q;
+					? Opal::Tr(u"Signed in"_q)
+					: Opal::Tr(u"Not signed in"_q);
 			}),
 			CloudLinkedValue() | rpl::map([](bool linked) {
 				return linked
-					? u"Telegram account: %1"_q.arg(CloudUserName())
-					: u"Sign in with Telegram to start"_q;
+					? Opal::Tr(u"Telegram account: %1"_q).arg(CloudUserName())
+					: Opal::Tr(u"Sign in with Telegram to start"_q);
 			}),
 			104),
 		st::boxRowPadding);
 	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(u"Cloud backup"_q));
+	Ui::AddSubsectionTitle(container, rpl::single(Opal::Tr(u"Cloud backup"_q)));
 	const auto linked = container->add(
 		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 			container,
@@ -1230,22 +1231,22 @@ void AddCloudBackupSection(
 	};
 	add(
 		unlinked->entity(),
-		u"Link with Telegram"_q,
+		Opal::Tr(u"Link with Telegram"_q),
 		st::menuIconLock,
 		[=] { CloudLink(controller); });
 	add(
 		linked->entity(),
-		u"Back up now"_q,
+		Opal::Tr(u"Back up now"_q),
 		st::menuIconShare,
 		[=] { CloudBackupNow(controller); });
 	add(
 		linked->entity(),
-		u"Restore from the cloud"_q,
+		Opal::Tr(u"Restore from the cloud"_q),
 		st::menuIconImportTheme,
 		[=] { CloudRestore(controller); });
 	const auto autoRow = Settings::AddButtonWithIcon(
 		linked->entity(),
-		rpl::single(u"Automatic backups"_q),
+		rpl::single(Opal::Tr(u"Automatic backups"_q)),
 		st::settingsButton,
 		{ &st::menuIconTimer });
 	const auto revert = autoRow->lifetime().make_state<
@@ -1271,7 +1272,7 @@ void AddCloudBackupSection(
 	autoOptions->toggleOn(AutoOnValue());
 	Settings::AddButtonWithLabel(
 		autoOptions->entity(),
-		rpl::single(u"Schedule"_q),
+		rpl::single(Opal::Tr(u"Schedule"_q)),
 		rpl::single(
 			AutoEveryText(AutoEveryHours())
 		) | rpl::then(StoredChanges(kAutoEveryKey) | rpl::map([] {
@@ -1282,7 +1283,7 @@ void AddCloudBackupSection(
 	)->setClickedCallback([=] { ShowAutoScheduleBox(controller); });
 	const auto vaultRow = Settings::AddButtonWithIcon(
 		autoOptions->entity(),
-		rpl::single(u"Include the vault"_q),
+		rpl::single(Opal::Tr(u"Include the vault"_q)),
 		st::settingsButton,
 		{ &st::menuIconLock });
 	vaultRow->toggleOn(rpl::single(
@@ -1298,12 +1299,12 @@ void AddCloudBackupSection(
 	}, vaultRow->lifetime());
 	add(
 		linked->entity(),
-		u"Manage backups in the browser"_q,
+		Opal::Tr(u"Manage backups in the browser"_q),
 		st::menuIconIpAddress,
 		[] { CloudOpenAccountPage(); });
 	add(
 		linked->entity(),
-		u"Unlink this PC"_q,
+		Opal::Tr(u"Unlink this PC"_q),
 		st::menuIconLeave,
 		[=] { CloudUnlink(controller); });
 	linked->toggleOn(CloudLinkedValue());
@@ -1316,12 +1317,12 @@ void AddCloudBackupSection(
 			AutoStatusValue()
 		) | rpl::map([](bool linked, QString autoStatus) {
 			return linked
-				? u"Linked to %1. Backups are end-to-end encrypted with "
-					"your backup password before they leave this PC.\n\n"_q.arg(
+				? Opal::Tr(u"Linked to %1. Backups are end-to-end encrypted with "
+					"your backup password before they leave this PC.\n\n"_q).arg(
 						CloudUserName()) + autoStatus
-				: u"Keep an end-to-end encrypted copy of your Opal setup "
+				: Opal::Tr(u"Keep an end-to-end encrypted copy of your Opal setup "
 					"on opal.orreinis.me. You log in with Telegram, and "
-					"only you can open the backups."_q;
+					"only you can open the backups."_q);
 		}));
 }
 

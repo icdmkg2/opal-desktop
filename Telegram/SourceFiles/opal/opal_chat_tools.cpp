@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_chat_tools.h"
+#include "opal/opal_lang.h"
 
 #include "apiwrap.h"
 #include "opal/opal_deep_stats.h"
@@ -45,39 +46,39 @@ struct Preset {
 		| Flag::Bots;
 	return {
 		{
-			u"Unread"_q,
+			Opal::Tr(u"Unread"_q),
 			QString::fromUtf8("\xe2\x9c\x85"),
-			u"Every chat with unread messages"_q,
+			Opal::Tr(u"Every chat with unread messages"_q),
 			everyone | Flag::NoRead,
 		},
 		{
-			u"Personal"_q,
+			Opal::Tr(u"Personal"_q),
 			QString::fromUtf8("\xf0\x9f\x91\xa4"),
-			u"One-on-one chats with people"_q,
+			Opal::Tr(u"One-on-one chats with people"_q),
 			Flag::Contacts | Flag::NonContacts,
 		},
 		{
-			u"Groups"_q,
+			Opal::Tr(u"Groups"_q),
 			QString::fromUtf8("\xf0\x9f\x91\xa5"),
-			u"All groups"_q,
+			Opal::Tr(u"All groups"_q),
 			Flag::Groups,
 		},
 		{
-			u"Channels"_q,
+			Opal::Tr(u"Channels"_q),
 			QString::fromUtf8("\xf0\x9f\x93\xa2"),
-			u"All channels"_q,
+			Opal::Tr(u"All channels"_q),
 			Flag::Channels,
 		},
 		{
-			u"Bots"_q,
+			Opal::Tr(u"Bots"_q),
 			QString::fromUtf8("\xf0\x9f\xa4\x96"),
-			u"Chats with bots"_q,
+			Opal::Tr(u"Chats with bots"_q),
 			Flag::Bots,
 		},
 		{
-			u"Unmuted"_q,
+			Opal::Tr(u"Unmuted"_q),
 			QString::fromUtf8("\xf0\x9f\x94\x94"),
-			u"Chats you get notifications from"_q,
+			Opal::Tr(u"Chats you get notifications from"_q),
 			everyone | Flag::NoMuted,
 		},
 	};
@@ -125,13 +126,13 @@ void AddPreset(
 			MTP_int(id),
 			tl));
 		if (const auto strong = weak.get()) {
-			strong->showToast(u"Folder \""_q + title + u"\" added."_q);
+			strong->showToast(Opal::Tr(u"Folder \""_q) + title + Opal::Tr(u"\" added."_q));
 		}
 	}).fail([=](const MTP::Error &error) {
 		if (const auto strong = weak.get()) {
 			strong->showToast(error.type().startsWith(u"FILTERS_TOO_MUCH"_q)
-				? u"You have reached the folder limit."_q
-				: (u"Couldn't add the folder: "_q + error.type()));
+				? Opal::Tr(u"You have reached the folder limit."_q)
+				: (Opal::Tr(u"Couldn't add the folder: "_q) + error.type()));
 		}
 	}).send();
 }
@@ -158,13 +159,13 @@ struct StatRow {
 void ShowFolderPresetsBox(not_null<Window::SessionController*> controller) {
 	const auto session = &controller->session();
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Folder presets"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Folder presets"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->addRow(
 			object_ptr<Ui::FlatLabel>(
 				box,
-				rpl::single(u"Each preset adds a folder that fills itself "
-					"by Telegram's own rules, on every device."_q),
+				rpl::single(Opal::Tr(u"Each preset adds a folder that fills itself "
+					"by Telegram's own rules, on every device."_q)),
 				st::boxDividerLabel),
 			st::boxRowPadding + QMargins(0, 0, 0, 8));
 		for (const auto &preset : Presets()) {
@@ -174,7 +175,7 @@ void ShowFolderPresetsBox(not_null<Window::SessionController*> controller) {
 			) | rpl::then(
 				session->data().chatsFilters().changed()
 			) | rpl::map([=] {
-				return HasFolder(session, title) ? u"Added"_q : u"Add"_q;
+				return HasFolder(session, title) ? Opal::Tr(u"Added"_q) : Opal::Tr(u"Add"_q);
 			});
 			const auto button = box->addRow(
 				object_ptr<Ui::SettingsButton>(
@@ -210,20 +211,20 @@ void ShowChatStatsBox(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Chat stats"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Chat stats"_q)));
 		box->setWidth(st::boxWideWidth);
 		const auto rows = box->lifetime().make_state<std::vector<StatRow>>();
 		const auto titles = std::vector<QString>{
-			u"Messages"_q,
-			u"Sent by you"_q,
-			u"Photos"_q,
-			u"Videos"_q,
-			u"Files"_q,
-			u"Music"_q,
-			u"Voice messages"_q,
-			u"Video messages"_q,
+			Opal::Tr(u"Messages"_q),
+			Opal::Tr(u"Sent by you"_q),
+			Opal::Tr(u"Photos"_q),
+			Opal::Tr(u"Videos"_q),
+			Opal::Tr(u"Files"_q),
+			Opal::Tr(u"Music"_q),
+			Opal::Tr(u"Voice messages"_q),
+			Opal::Tr(u"Video messages"_q),
 			u"GIFs"_q,
-			u"Links"_q,
+			Opal::Tr(u"Links"_q),
 		};
 		rows->reserve(titles.size());
 		for (const auto &title : titles) {
@@ -256,7 +257,7 @@ void ShowChatStatsBox(
 				right->moveToRight(0, 0, width);
 			}, line->lifetime());
 		}
-		box->addLeftButton(rpl::single(u"Deep stats"_q), [=] {
+		box->addLeftButton(rpl::single(Opal::Tr(u"Deep stats"_q)), [=] {
 			box->closeBox();
 			ShowDeepStatsBox(controller, peer);
 		});

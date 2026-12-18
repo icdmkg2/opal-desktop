@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_updater.h"
+#include "opal/opal_lang.h"
 
 #include "base/call_delayed.h"
 #include "base/unixtime.h"
@@ -262,10 +263,10 @@ void UpdateBox(
 		not_null<Ui::GenericBox*> box,
 		not_null<Window::SessionController*> controller,
 		Release release) {
-	box->setTitle(rpl::single(u"Update available"_q));
+	box->setTitle(rpl::single(Opal::Tr(u"Update available"_q)));
 	box->setWidth(st::boxWideWidth);
 
-	const auto intro = u"Opal %1 is ready. You have %2."_q.arg(
+	const auto intro = Opal::Tr(u"Opal %1 is ready. You have %2."_q).arg(
 		release.version,
 		QString::fromLatin1(OpalVersionStr));
 	box->addRow(
@@ -325,7 +326,7 @@ void UpdateBox(
 			u"/DIR="_q + dir,
 		});
 		if (!started) {
-			fail(u"Could not start the installer."_q);
+			fail(Opal::Tr(u"Could not start the installer."_q));
 			return;
 		}
 		Core::Quit();
@@ -340,12 +341,12 @@ void UpdateBox(
 		const auto path = folder + u"/"_q + release.assetName;
 		state->file = std::make_unique<QFile>(path);
 		if (!state->file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-			fail(u"Could not save the update."_q);
+			fail(Opal::Tr(u"Could not save the update."_q));
 			return;
 		}
 		state->hash = std::make_unique<QCryptographicHash>(
 			QCryptographicHash::Sha256);
-		status->setText(u"Downloading..."_q);
+		status->setText(Opal::Tr(u"Downloading..."_q));
 		status->show();
 
 		const auto reply = Manager()->get(Request(QUrl(release.assetUrl)));
@@ -376,7 +377,7 @@ void UpdateBox(
 				return;
 			}
 			if (reply->error() != QNetworkReply::NoError) {
-				fail(u"The download failed. Try again later."_q);
+				fail(Opal::Tr(u"The download failed. Try again later."_q));
 				return;
 			}
 			const auto tail = reply->readAll();
@@ -385,23 +386,23 @@ void UpdateBox(
 			state->file->close();
 			if (!release.sha256.isEmpty()
 				&& state->hash->result() != release.sha256) {
-				fail(u"The download is damaged. Try again later."_q);
+				fail(Opal::Tr(u"The download is damaged. Try again later."_q));
 				return;
 			}
 			const auto path = state->file->fileName();
 			state->file = nullptr;
-			status->setText(u"Installing..."_q);
+			status->setText(Opal::Tr(u"Installing..."_q));
 			install(path);
 		});
 	};
 
 	if (CanInstallInPlace() && !release.assetUrl.isEmpty()) {
-		box->addButton(rpl::single(u"Update now"_q), download);
+		box->addButton(rpl::single(Opal::Tr(u"Update now"_q)), download);
 	} else {
-		box->addButton(rpl::single(u"Open download page"_q), openPage);
+		box->addButton(rpl::single(Opal::Tr(u"Open download page"_q)), openPage);
 	}
-	box->addButton(rpl::single(u"Later"_q), [=] { box->closeBox(); });
-	box->addLeftButton(rpl::single(u"Skip this version"_q), [=] {
+	box->addButton(rpl::single(Opal::Tr(u"Later"_q)), [=] { box->closeBox(); });
+	box->addLeftButton(rpl::single(Opal::Tr(u"Skip this version"_q)), [=] {
 		SetStoredValue(kSkippedKey, version);
 		ClearPending();
 		box->closeBox();
@@ -473,16 +474,16 @@ void ScheduleUpdateCheck(not_null<Window::SessionController*> controller) {
 
 void CheckForUpdates(not_null<Window::SessionController*> controller) {
 	const auto weak = base::make_weak(controller);
-	controller->showToast(u"Checking for updates..."_q);
+	controller->showToast(Opal::Tr(u"Checking for updates..."_q));
 	FetchLatest([=](std::optional<Release> release, bool failed) {
 		const auto strong = weak.get();
 		if (!strong) {
 			return;
 		} else if (failed) {
-			strong->showToast(u"Could not reach the update server."_q);
+			strong->showToast(Opal::Tr(u"Could not reach the update server."_q));
 		} else if (!release || !IsNewer(release->version, OpalVersionStr)) {
 			ClearPending();
-			strong->showToast(u"You have the latest version, Opal %1."_q.arg(
+			strong->showToast(Opal::Tr(u"You have the latest version, Opal %1."_q).arg(
 				QString::fromLatin1(OpalVersionStr)));
 		} else {
 			SetStoredValue(kSkippedKey, QString());

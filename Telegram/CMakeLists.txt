@@ -2267,6 +2267,9 @@ PRIVATE
     opal/opal_snow.h
     opal/opal_split.cpp
     opal/opal_split.h
+    opal/opal_lang.cpp
+    opal/opal_lang.h
+    opal/opal_lang_ru.cpp
     opal/opal_text.cpp
     opal/opal_text.h
     opal/opal_theme_store.cpp

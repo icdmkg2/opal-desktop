@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_phone.h"
+#include "opal/opal_lang.h"
 
 #include "boxes/abstract_box.h"
 #include "boxes/phone_banned_box.h"
@@ -95,8 +96,8 @@ PhoneWidget::PhoneWidget(
 	setDescriptionText(tr::lng_phone_desc());
 	setCenteredLabels();
 	setHeader(Opal::CreateIntroLogo(this));
-	Opal::AddIntroFieldFrame(_country.data(), u"Country"_q);
-	Opal::AddIntroFieldFrame(_code.data(), u"Code"_q);
+	Opal::AddIntroFieldFrame(_country.data(), Opal::Tr(u"Country"_q));
+	Opal::AddIntroFieldFrame(_code.data(), Opal::Tr(u"Code"_q));
 	Opal::AddIntroFieldFrame(
 		_phone.data(),
 		tr::lng_phone_number(tr::now));

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_bookmarks.h"
+#include "opal/opal_lang.h"
 
 #include "api/api_common.h"
 #include "apiwrap.h"
@@ -90,7 +91,7 @@ void Save(const std::vector<Bookmark> &list) {
 [[nodiscard]] QString Excerpt(not_null<HistoryItem*> item) {
 	auto text = item->notificationText().text.simplified();
 	if (text.isEmpty()) {
-		text = u"Media"_q;
+		text = Opal::Tr(u"Media"_q);
 	}
 	return (text.size() > kExcerpt)
 		? (text.left(kExcerpt - 1) + QChar(0x2026))
@@ -201,8 +202,8 @@ void FillBookmarks(
 		list->add(
 			object_ptr<Ui::FlatLabel>(
 				list,
-				rpl::single(u"No bookmarks yet. Right-click a message "
-					"and choose Bookmark to keep it here."_q),
+				rpl::single(Opal::Tr(u"No bookmarks yet. Right-click a message "
+					"and choose Bookmark to keep it here."_q)),
 				st::boxLabel),
 			st::boxRowPadding + QMargins(0, 12, 0, 12));
 	}
@@ -267,7 +268,7 @@ int BookmarksCount(not_null<Main::Session*> session) {
 
 void ShowBookmarksBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Bookmarks"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Bookmarks"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setMaxHeight(st::boxMaxListHeight);
 		box->setNoContentMargin(true);
@@ -314,14 +315,14 @@ void ShowReminderBox(
 			}
 			box->closeBox();
 			if (const auto strong = weak.get()) {
-				strong->showToast(u"Reminder set. It arrives in Saved "
-					"Messages at "_q + Ui::FormatDateTime(
+				strong->showToast(Opal::Tr(u"Reminder set. It arrives in Saved "
+					"Messages at "_q) + Ui::FormatDateTime(
 						base::unixtime::parse(time)) + '.');
 			}
 		};
 		Ui::ChooseDateTimeBox(box, {
-			.title = rpl::single(u"Remind me"_q),
-			.submit = rpl::single(u"Set reminder"_q),
+			.title = rpl::single(Opal::Tr(u"Remind me"_q)),
+			.submit = rpl::single(Opal::Tr(u"Set reminder"_q)),
 			.done = done,
 			.min = [] { return base::unixtime::now() + 60; },
 			.time = base::unixtime::now() + 3600,

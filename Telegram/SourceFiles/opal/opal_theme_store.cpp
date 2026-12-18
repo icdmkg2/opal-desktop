@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_theme_store.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_settings.h"
 #include "opal/opal_updater.h"
@@ -241,7 +242,7 @@ void AddMockChat(not_null<Ui::GenericBox*> box) {
 				top + pad - pad / 4 + font->ascent,
 				time);
 		};
-		const auto pill = u"Today"_q;
+		const auto pill = Opal::Tr(u"Today"_q);
 		const auto pillWidth = font->width(pill) + pad * 2;
 		const auto pillHeight = font->height + pad / 2;
 		p.setBrush(st::msgServiceBg);
@@ -256,9 +257,9 @@ void AddMockChat(not_null<Ui::GenericBox*> box) {
 			pad + pad / 4 + font->ascent,
 			pill);
 		const auto step = font->height + pad * 2;
-		bubble(u"Did you try the new theme?"_q, u"21:04"_q,
+		bubble(Opal::Tr(u"Did you try the new theme?"_q), u"21:04"_q,
 			pad * 2 + pillHeight, false);
-		bubble(u"Trying it right now, looks great"_q, u"21:05"_q,
+		bubble(Opal::Tr(u"Trying it right now, looks great"_q), u"21:05"_q,
 			pad * 2 + pillHeight + step, true);
 	}, widget->lifetime());
 }
@@ -272,28 +273,28 @@ void ShowThemePreview(
 		Theme theme) {
 	const auto before = ExportTheme();
 	if (!ImportTheme(theme.json)) {
-		controller->showToast(u"This theme could not be read."_q);
+		controller->showToast(Opal::Tr(u"This theme could not be read."_q));
 		return;
 	}
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		const auto kept = box->lifetime().make_state<bool>(false);
-		box->setTitle(rpl::single(u"Preview: %1"_q.arg(theme.name)));
+		box->setTitle(rpl::single(Opal::Tr(u"Preview: %1"_q).arg(theme.name)));
 		box->setWidth(st::boxWideWidth);
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
 			rpl::single(theme.description.isEmpty()
-				? u"The whole window shows this theme now."_q
+				? Opal::Tr(u"The whole window shows this theme now."_q)
 				: theme.description),
 			st::boxDividerLabel));
 		AddMockChat(box);
-		box->addButton(rpl::single(u"Keep it"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Keep it"_q)), [=] {
 			*kept = true;
 			if (previous->isEmpty()) {
 				*previous = before;
 			}
 			box->closeBox();
-			controller->showToast(u"%1 applied. Restore previous brings "
-				"your old look back."_q.arg(theme.name));
+			controller->showToast(Opal::Tr(u"%1 applied. Restore previous brings "
+				"your old look back."_q).arg(theme.name));
 		});
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 		box->boxClosing() | rpl::on_next([=] {
@@ -328,9 +329,9 @@ void LoadOnline(
 	QObject::connect(reply, &QNetworkReply::finished, box.get(), [=] {
 		reply->deleteLater();
 		const auto failed = [=] {
-			status->setText(u"The online gallery could not be reached. "
+			status->setText(Opal::Tr(u"The online gallery could not be reached. "
 				"It lists themes from the Opal repository once that is "
-				"public; the built-in ones above work offline."_q);
+				"public; the built-in ones above work offline."_q));
 		};
 		if (reply->error() != QNetworkReply::NoError) {
 			failed();
@@ -342,7 +343,7 @@ void LoadOnline(
 			failed();
 			return;
 		}
-		status->setText(u"Shared by Opal users. Click one to apply it."_q);
+		status->setText(Opal::Tr(u"Shared by Opal users. Click one to apply it."_q));
 		for (const auto &value : themes) {
 			const auto entry = value.toObject();
 			const auto file = entry.value(u"file"_q).toString();
@@ -386,42 +387,42 @@ void LoadOnline(
 
 void ShowThemeStoreBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Theme store"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Theme store"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setNoContentMargin(true);
 		const auto previous = std::make_shared<QByteArray>();
 		const auto content = box->verticalLayout();
 
 		Ui::AddSkip(content);
-		Ui::AddSubsectionTitle(content, rpl::single(u"Built in"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Opal::Tr(u"Built in"_q)));
 		const auto builtIn = content->add(
 			object_ptr<Ui::VerticalLayout>(content));
 		for (const auto &theme : kBuiltIn) {
 			AddThemeRow(builtIn, controller, previous, {
 				.name = theme.name,
-				.description = theme.description,
+				.description = Opal::Tr(theme.description),
 				.json = QByteArray(theme.json),
 			});
 		}
 
 		Ui::AddSkip(content);
-		Ui::AddSubsectionTitle(content, rpl::single(u"Online"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Opal::Tr(u"Online"_q)));
 		const auto status = content->add(
 			object_ptr<Ui::FlatLabel>(
 				content,
-				rpl::single(u"Loading shared themes\u2026"_q),
+				rpl::single(Opal::Tr(u"Loading shared themes\u2026"_q)),
 				st::boxDividerLabel),
 			st::boxRowPadding + QMargins(0, 4, 0, 8));
 		const auto online = content->add(
 			object_ptr<Ui::VerticalLayout>(content));
 		LoadOnline(box, online, status, controller, previous);
 
-		box->addLeftButton(rpl::single(u"Restore previous"_q), [=] {
+		box->addLeftButton(rpl::single(Opal::Tr(u"Restore previous"_q)), [=] {
 			if (previous->isEmpty()) {
-				controller->showToast(u"Nothing to restore yet."_q);
+				controller->showToast(Opal::Tr(u"Nothing to restore yet."_q));
 			} else if (ImportTheme(*previous)) {
 				previous->clear();
-				controller->showToast(u"Your previous look is back."_q);
+				controller->showToast(Opal::Tr(u"Your previous look is back."_q));
 			}
 		});
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_smart_folders.h"
+#include "opal/opal_lang.h"
 
 #include "base/unixtime.h"
 #include "data/data_folder.h"
@@ -51,10 +52,10 @@ struct Match {
 
 [[nodiscard]] QString Title(Kind kind) {
 	switch (kind) {
-	case Kind::Mentions: return u"Unread mentions"_q;
-	case Kind::Unanswered: return u"Waiting for your reply"_q;
-	case Kind::Bots: return u"Bots"_q;
-	case Kind::Unread: return u"Unread"_q;
+	case Kind::Mentions: return Opal::Tr(u"Unread mentions"_q);
+	case Kind::Unanswered: return Opal::Tr(u"Waiting for your reply"_q);
+	case Kind::Bots: return Opal::Tr(u"Bots"_q);
+	case Kind::Unread: return Opal::Tr(u"Unread"_q);
 	}
 	Unexpected("Kind in Opal::Title.");
 }
@@ -62,9 +63,9 @@ struct Match {
 [[nodiscard]] QString Ago(TimeId date) {
 	const auto seconds = std::max(base::unixtime::now() - date, 0);
 	if (seconds < 3600) {
-		return u"%1 min ago"_q.arg(std::max(seconds / 60, 1));
+		return Opal::Tr(u"%1 min ago"_q).arg(std::max(seconds / 60, 1));
 	}
-	return u"%1 h ago"_q.arg(seconds / 3600);
+	return Opal::Tr(u"%1 h ago"_q).arg(seconds / 3600);
 }
 
 [[nodiscard]] std::optional<QString> Check(
@@ -76,8 +77,8 @@ struct Match {
 		const auto count = history->unreadMentions().count(0);
 		if (count > 0) {
 			return (count == 1)
-				? u"1 mention"_q
-				: u"%1 mentions"_q.arg(count);
+				? Opal::Tr(u"1 mention"_q)
+				: Opal::Tr(u"%1 mentions"_q).arg(count);
 		}
 		return std::nullopt;
 	}
@@ -102,14 +103,14 @@ struct Match {
 			return std::nullopt;
 		}
 		const auto unread = history->unreadCount();
-		return (unread > 0) ? u"%1 unread"_q.arg(unread) : QString();
+		return (unread > 0) ? Opal::Tr(u"%1 unread"_q).arg(unread) : QString();
 	}
 	case Kind::Unread: {
 		const auto unread = history->unreadCount();
 		if (unread > 0) {
-			return u"%1 unread"_q.arg(unread);
+			return Opal::Tr(u"%1 unread"_q).arg(unread);
 		} else if (history->unreadMark()) {
-			return u"Marked as unread"_q;
+			return Opal::Tr(u"Marked as unread"_q);
 		}
 		return std::nullopt;
 	}
@@ -205,7 +206,7 @@ void ShowKindBox(
 			list->add(
 				object_ptr<Ui::FlatLabel>(
 					list,
-					rpl::single(u"Nothing here right now."_q),
+					rpl::single(Opal::Tr(u"Nothing here right now."_q)),
 					st::boxDividerLabel),
 				st::boxRowPadding + QMargins(0, 12, 0, 12));
 		}
@@ -229,7 +230,7 @@ void ShowKindBox(
 
 void ShowSmartFoldersBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Smart folders"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Smart folders"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setNoContentMargin(true);
 		const auto session = &controller->session();
@@ -253,10 +254,10 @@ void ShowSmartFoldersBox(not_null<Window::SessionController*> controller) {
 		box->verticalLayout()->add(
 			object_ptr<Ui::FlatLabel>(
 				box,
-				rpl::single(u"Worked out on this computer from your chat "
+				rpl::single(Opal::Tr(u"Worked out on this computer from your chat "
 					"list. Waiting for your reply lists private chats "
 					"whose last message, from the last 24 hours, is "
-					"theirs."_q),
+					"theirs."_q)),
 				st::boxDividerLabel),
 			st::boxRowPadding + QMargins(0, 12, 0, 12));
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });

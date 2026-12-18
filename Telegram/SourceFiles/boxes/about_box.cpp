@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/about_box.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_version.h"
 
@@ -42,19 +43,19 @@ constexpr auto kOpalSite = "https://opal.orreinis.me";
 
 rpl::producer<TextWithEntities> Text1() {
 	return rpl::single(TextWithEntities()
-		.append(u"Opal is an unofficial Telegram client with more privacy, "
-			"speed and style. It works through the "_q)
+		.append(Opal::Tr(u"Opal is an unofficial Telegram client with more privacy, "
+			"speed and style. It works through the "_q))
 		.append(tr::link(u"Telegram API"_q, u"https://core.telegram.org/api"_q))
 		.append(u"."_q));
 }
 
 rpl::producer<TextWithEntities> Text2() {
 	return rpl::single(TextWithEntities()
-		.append(u"Opal is built on "_q)
+		.append(Opal::Tr(u"Opal is built on "_q))
 		.append(tr::link(
 			u"Telegram Desktop"_q,
 			u"https://github.com/telegramdesktop/tdesktop"_q))
-		.append(u" and, like it, is licensed under the "_q)
+		.append(Opal::Tr(u" and, like it, is licensed under the "_q))
 		.append(tr::link(
 			u"GNU GPL"_q,
 			u"https://github.com/telegramdesktop/tdesktop/blob/master/LICENSE"_q))
@@ -63,7 +64,7 @@ rpl::producer<TextWithEntities> Text2() {
 
 rpl::producer<TextWithEntities> Text3() {
 	return rpl::single(TextWithEntities()
-		.append(u"Updates, downloads and FAQ: "_q)
+		.append(Opal::Tr(u"Updates, downloads and FAQ: "_q))
 		.append(tr::link(u"opal.orreinis.me"_q, QString::fromLatin1(kOpalSite)))
 		.append(u"."_q));
 }

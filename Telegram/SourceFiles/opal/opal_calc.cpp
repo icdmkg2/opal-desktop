@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_calc.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_settings.h"
 #include "ui/painter.h"
@@ -305,7 +306,7 @@ private:
 	if (formatted.isEmpty()) {
 		return std::nullopt;
 	}
-	return InlineResult{ formatted, u"Calculator"_q };
+	return InlineResult{ formatted, Opal::Tr(u"Calculator"_q) };
 }
 
 // ---- Units -------------------------------------------------------------

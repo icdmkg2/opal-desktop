@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_icons.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_settings.h"
 
@@ -14,12 +15,12 @@ namespace Opal {
 const std::vector<AppIcon> &AppIcons() {
 	static const auto result = std::vector<AppIcon>{
 		{ u"opal"_q, u"Opal"_q },
-		{ u"aurora"_q, u"Aurora"_q },
-		{ u"sunset"_q, u"Sunset"_q },
-		{ u"ocean"_q, u"Ocean"_q },
-		{ u"mono"_q, u"Mono"_q },
-		{ u"light"_q, u"Light"_q },
-		{ u"violet"_q, u"Violet"_q },
+		{ u"aurora"_q, Opal::Tr(u"Aurora"_q) },
+		{ u"sunset"_q, Opal::Tr(u"Sunset"_q) },
+		{ u"ocean"_q, Opal::Tr(u"Ocean"_q) },
+		{ u"mono"_q, Opal::Tr(u"Mono"_q) },
+		{ u"light"_q, Opal::Tr(u"Light"_q) },
+		{ u"violet"_q, Opal::Tr(u"Violet"_q) },
 	};
 	return result;
 }

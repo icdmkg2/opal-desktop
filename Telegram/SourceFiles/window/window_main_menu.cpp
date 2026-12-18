@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_main_menu.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_bookmarks.h"
 #include "opal/opal_vault.h"
@@ -753,19 +754,19 @@ void MainMenu::setupMenu() {
 			controller->showPeerHistory(controller->session().user());
 		});
 		addAction(
-			rpl::single(u"Bookmarks"_q),
+			rpl::single(Opal::Tr(u"Bookmarks"_q)),
 			{ &st::menuIconFave }
 		)->setClickedCallback([=] {
 			Opal::ShowBookmarksBox(controller);
 		});
 		addAction(
-			rpl::single(u"Vault"_q),
+			rpl::single(Opal::Tr(u"Vault"_q)),
 			{ &st::menuIconLock }
 		)->setClickedCallback([=] {
 			Opal::ShowVaultBox(controller);
 		});
 		addAction(
-			rpl::single(u"Hidden chats"_q),
+			rpl::single(Opal::Tr(u"Hidden chats"_q)),
 			{ &st::menuIconLock }
 		)->setClickedCallback([=] {
 			Opal::ShowHiddenChatsBox(controller);

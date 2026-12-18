@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_privacy.h"
+#include "opal/opal_lang.h"
 
 #include "base/timer.h"
 #include "core/application.h"
@@ -154,8 +155,8 @@ void PrivacyScreen::paintEvent(QPaintEvent *e) {
 	dim.setAlphaF(kDimAlpha);
 	p.fillRect(rect(), dim);
 
-	const auto title = u"Opal is hidden"_q;
-	const auto text = u"Click to show"_q;
+	const auto title = Opal::Tr(u"Opal is hidden"_q);
+	const auto text = Opal::Tr(u"Click to show"_q);
 	const auto &titleFont = st::opalPrivacyTitleFont;
 	const auto &textFont = st::opalPrivacyTextFont;
 	const auto padding = st::opalPrivacyPadding;
@@ -317,7 +318,7 @@ void Register(const HotkeyEntry &entry) {
 	auto &state = States()[entry.hotkey];
 	const auto value = Read(entry.hotkey);
 	if (!value.key) {
-		state.label = u"Off"_q;
+		state.label = Opal::Tr(u"Off"_q);
 		return;
 	}
 #ifdef Q_OS_WIN
@@ -329,7 +330,7 @@ void Register(const HotkeyEntry &entry) {
 #endif // Q_OS_WIN
 	state.label = state.registered
 		? value.text
-		: (value.text + u" (in use)"_q);
+		: (value.text + Opal::Tr(u" (in use)"_q));
 }
 
 void RegisterAll() {
@@ -510,7 +511,7 @@ void HotkeyField::paintEvent(QPaintEvent *e) {
 		? _preview
 		: _value.key
 		? _value.text
-		: u"Off"_q;
+		: Opal::Tr(u"Off"_q);
 	p.setFont(st::opalHotkeyFont);
 	p.setPen(_preview.isEmpty() ? st::windowBoldFg : st::windowSubTextFg);
 	p.drawText(rect(), Qt::AlignCenter, text);
@@ -527,7 +528,7 @@ void HotkeyField::keyPressEvent(QKeyEvent *e) {
 		&& (key == Qt::Key_Backspace || key == Qt::Key_Delete)) {
 		_value = HotkeyValue();
 		_preview = QString();
-		_hints.fire(u"Turned off."_q);
+		_hints.fire(Opal::Tr(u"Turned off."_q));
 		update();
 		return;
 	} else if (IsModifierKey(key, vk)) {
@@ -537,7 +538,7 @@ void HotkeyField::keyPressEvent(QKeyEvent *e) {
 	} else if (!vk) {
 		return;
 	} else if (!modifiers && !IsFunctionKey(key, vk)) {
-		_hints.fire(u"Add Ctrl, Alt, Shift or Win to the key."_q);
+		_hints.fire(Opal::Tr(u"Add Ctrl, Alt, Shift or Win to the key."_q));
 		return;
 	}
 	_preview = QString();
@@ -596,13 +597,13 @@ void ShowHotkeyBox(
 		Hotkey hotkey) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(rpl::single((hotkey == Hotkey::ToggleWindow)
-			? u"Show or hide Opal"_q
-			: u"Panic key"_q));
+			? Opal::Tr(u"Show or hide Opal"_q)
+			: Opal::Tr(u"Panic key"_q)));
 		box->setWidth(st::boxWidth);
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			rpl::single(u"Press the new key combination. It works from "
-				"any app. Backspace turns it off."_q),
+			rpl::single(Opal::Tr(u"Press the new key combination. It works from "
+				"any app. Backspace turns it off."_q)),
 			st::boxLabel));
 		const auto field = box->addRow(
 			object_ptr<HotkeyField>(box, Read(hotkey)),
@@ -616,7 +617,7 @@ void ShowHotkeyBox(
 			RegisterAll();
 		}, box->lifetime());
 		box->setFocusCallback([=] { field->setFocus(); });
-		box->addButton(rpl::single(u"Save"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Save"_q)), [=] {
 			Write(hotkey, field->value());
 			box->closeBox();
 		});

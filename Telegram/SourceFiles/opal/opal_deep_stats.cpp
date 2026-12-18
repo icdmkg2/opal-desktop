@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_deep_stats.h"
+#include "opal/opal_lang.h"
 
 #include "apiwrap.h"
 #include "core/file_utilities.h"
@@ -124,11 +125,11 @@ void CountWords(const QString &text, base::flat_map<QString, int> &words) {
 	if (seconds < 60) {
 		return u"%1 s"_q.arg(seconds);
 	} else if (seconds < 3600) {
-		return u"%1 min"_q.arg(seconds / 60);
+		return Opal::Tr(u"%1 min"_q).arg(seconds / 60);
 	}
 	const auto hours = seconds / 3600;
 	const auto minutes = (seconds % 3600) / 60;
-	return minutes ? u"%1 h %2 min"_q.arg(hours).arg(minutes)
+	return minutes ? Opal::Tr(u"%1 h %2 min"_q).arg(hours).arg(minutes)
 		: u"%1 h"_q.arg(hours);
 }
 
@@ -189,7 +190,7 @@ void AddHeatmap(
 			max = std::max(max, value);
 		}
 	}
-	const auto labelWidth = st::normalFont->width(u"Wed"_q)
+	const auto labelWidth = st::normalFont->width(Opal::Tr(u"Wed"_q))
 		+ st::normalFont->spacew * 2;
 	const auto cell = style::ConvertScale(14);
 	const auto header = st::normalFont->height;
@@ -202,8 +203,8 @@ void AddHeatmap(
 		PainterHighQualityEnabler hq(p);
 		const auto width = (widget->width() - labelWidth) / 24.;
 		static const auto days = std::array<QString, 7>{
-			u"Mon"_q, u"Tue"_q, u"Wed"_q, u"Thu"_q,
-			u"Fri"_q, u"Sat"_q, u"Sun"_q,
+			Opal::Tr(u"Mon"_q), Opal::Tr(u"Tue"_q), Opal::Tr(u"Wed"_q), Opal::Tr(u"Thu"_q),
+			Opal::Tr(u"Fri"_q), Opal::Tr(u"Sat"_q), Opal::Tr(u"Sun"_q),
 		};
 		p.setFont(st::normalFont);
 		p.setPen(st::windowSubTextFg);
@@ -269,13 +270,13 @@ void FillResults(
 	}
 	const auto name = [&](PeerId id) {
 		const auto found = session->data().peerLoaded(id);
-		return found ? found->name() : u"Deleted account"_q;
+		return found ? found->name() : Opal::Tr(u"Deleted account"_q);
 	};
 
-	auto summary = u"Read %1 messages"_q.arg(
+	auto summary = Opal::Tr(u"Read %1 messages"_q).arg(
 		Lang::FormatCountDecimal(int(messages.size())));
 	if (!messages.empty()) {
-		summary += u", from %1 to %2"_q.arg(
+		summary += Opal::Tr(u", from %1 to %2"_q).arg(
 			Ui::FormatDateTime(QDateTime::fromSecsSinceEpoch(
 				messages.front().date)).section(' ', 0, 0),
 			Ui::FormatDateTime(QDateTime::fromSecsSinceEpoch(
@@ -294,7 +295,7 @@ void FillResults(
 		return;
 	}
 
-	AddHeader(container, u"When messages are sent"_q);
+	AddHeader(container, Opal::Tr(u"When messages are sent"_q));
 	AddHeatmap(container, heatmap);
 
 	auto top = std::vector<std::pair<PeerId, int>>();
@@ -303,7 +304,7 @@ void FillResults(
 	}
 	ranges::sort(top, ranges::greater(), &std::pair<PeerId, int>::second);
 	if (top.size() > 1 || !peer->isUser()) {
-		AddHeader(container, u"Who writes most"_q);
+		AddHeader(container, Opal::Tr(u"Who writes most"_q));
 		const auto total = int(messages.size());
 		for (auto i = 0; i != std::min(int(top.size()), kTopSenders); ++i) {
 			const auto &[id, count] = top[i];
@@ -323,7 +324,7 @@ void FillResults(
 	}
 	ranges::sort(words, ranges::greater(), &std::pair<QString, int>::second);
 	if (!words.empty()) {
-		AddHeader(container, u"Most used words"_q);
+		AddHeader(container, Opal::Tr(u"Most used words"_q));
 		auto list = QStringList();
 		for (auto i = 0; i != std::min(int(words.size()), kTopWords); ++i) {
 			list.push_back(u"%1 (%2)"_q.arg(
@@ -347,7 +348,7 @@ void FillResults(
 		}
 	}
 	if (!replies.empty()) {
-		AddHeader(container, u"Typical reply time (median)"_q);
+		AddHeader(container, Opal::Tr(u"Typical reply time (median)"_q));
 		for (const auto &[id, median] : replies) {
 			AddLine(container, name(id), Duration(median));
 		}
@@ -362,7 +363,7 @@ void ShowDeepStatsBox(
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		const auto session = &peer->session();
 		const auto state = box->lifetime().make_state<State>();
-		box->setTitle(rpl::single(u"Deep stats"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Deep stats"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setMaxHeight(st::boxMaxListHeight + style::ConvertScale(120));
 		const auto content = box->addRow(
@@ -371,7 +372,7 @@ void ShowDeepStatsBox(
 		const auto progress = content->add(
 			object_ptr<Ui::FlatLabel>(
 				content,
-				u"Reading messages..."_q,
+				Opal::Tr(u"Reading messages..."_q),
 				st::boxLabel),
 			st::boxRowPadding);
 		const auto weak = base::make_weak(box);
@@ -391,19 +392,19 @@ void ShowDeepStatsBox(
 			FillResults(content, session, peer, *state);
 			content->resizeToWidth(content->width());
 			box->clearButtons();
-			box->addButton(rpl::single(u"Save as image"_q), [=] {
+			box->addButton(rpl::single(Opal::Tr(u"Save as image"_q)), [=] {
 				const auto image = Ui::GrabWidget(
 					content,
 					QRect(),
 					st::boxBg->c);
 				FileDialog::GetWritePath(
 					box.get(),
-					u"Save stats"_q,
-					u"PNG image (*.png)"_q,
+					Opal::Tr(u"Save stats"_q),
+					Opal::Tr(u"PNG image (*.png)"_q),
 					u"opal-stats.png"_q,
 					crl::guard(box, [=](QString &&path) {
 						if (!path.isEmpty() && image.save(path, "PNG")) {
-							controller->showToast(u"Stats saved."_q);
+							controller->showToast(Opal::Tr(u"Stats saved."_q));
 						}
 					}));
 			});
@@ -414,7 +415,7 @@ void ShowDeepStatsBox(
 		*request = [=] {
 			if (state->stopped || state->total >= kCap) {
 				if (state->total >= kCap) {
-					state->note = u"Stopped at the %1 newest"_q.arg(
+					state->note = Opal::Tr(u"Stopped at the %1 newest"_q).arg(
 						Lang::FormatCountDecimal(kCap));
 				}
 				finish();
@@ -466,18 +467,18 @@ void ShowDeepStatsBox(
 					finish();
 					return;
 				}
-				progress->setText(u"Reading messages... %1"_q.arg(
+				progress->setText(Opal::Tr(u"Reading messages... %1"_q).arg(
 					Lang::FormatCountDecimal(int(state->messages.size()))));
 				(*request)();
 			})).fail(crl::guard(weak, [=](const MTP::Error &error) {
 				state->note = error.type().startsWith(u"FLOOD_WAIT"_q)
-					? u"Telegram asked to slow down, so these are the "
-						"newest messages only"_q
-					: u"Stopped early (%1)"_q.arg(error.type());
+					? Opal::Tr(u"Telegram asked to slow down, so these are the "
+						"newest messages only"_q)
+					: Opal::Tr(u"Stopped early (%1)"_q).arg(error.type());
 				finish();
 			})).send();
 		};
-		box->addButton(rpl::single(u"Stop and show"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Stop and show"_q)), [=] {
 			state->stopped = true;
 		});
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });

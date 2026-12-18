@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_actions.h"
+#include "opal/opal_lang.h"
 #include "opal/opal_ids.h"
 #include "opal/opal_settings.h"
 
@@ -1925,7 +1926,7 @@ BlockPart DetailsFiller::makeInfo() {
 					? (idText + u" · DC %1"_q.arg(dc))
 					: idText };
 			}),
-			u"Copy ID"_q);
+			Opal::Tr(u"Copy ID"_q));
 		idLine.text->setSelectable(false);
 		idLine.text->setCursor(style::cur_pointer);
 		idLine.text->events(
@@ -1936,7 +1937,7 @@ BlockPart DetailsFiller::makeInfo() {
 		}) | rpl::on_next([=] {
 			TextUtilities::SetClipboardText({ idText });
 			if (const auto strong = weak.get()) {
-				strong->showToast(u"ID copied to clipboard."_q);
+				strong->showToast(Opal::Tr(u"ID copied to clipboard."_q));
 			}
 		}, idLine.text->lifetime());
 	}

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_welcome.h"
+#include "opal/opal_lang.h"
 
 #include "base/call_delayed.h"
 #include "base/weak_ptr.h"
@@ -116,8 +117,8 @@ struct Page {
 [[nodiscard]] std::vector<Page> Pages() {
 	auto ghost = Feature{
 		.icon = &st::menuIconStealth,
-		.title = u"Ghost mode"_q,
-		.text = u"Hide read receipts, typing and online status."_q,
+		.title = Opal::Tr(u"Ghost mode"_q),
+		.text = Opal::Tr(u"Hide read receipts, typing and online status."_q),
 		.shy = true,
 		.on = [] {
 			return ranges::all_of(kGhostOptions, [](Option option) {
@@ -133,8 +134,8 @@ struct Page {
 	};
 	auto amoled = Switch(
 		&st::menuIconNightMode,
-		u"AMOLED black"_q,
-		u"Pure black night mode, switches to night if needed."_q,
+		Opal::Tr(u"AMOLED black"_q),
+		Opal::Tr(u"Pure black night mode, switches to night if needed."_q),
 		Option::AmoledBlack);
 	amoled.needsNight = true;
 	const auto info = [](
@@ -152,100 +153,100 @@ struct Page {
 	return {
 		{
 			.sticker = u"greeting"_q,
-			.title = u"Welcome to Opal"_q,
-			.subtitle = u"Everything you love about Telegram, plus tools for "
-				"privacy, speed and style. Here is a quick look."_q,
+			.title = Opal::Tr(u"Welcome to Opal"_q),
+			.subtitle = Opal::Tr(u"Everything you love about Telegram, plus tools for "
+				"privacy, speed and style. Here is a quick look."_q),
 			.features = {
-				info(st::menuIconStealth, u"Private by design"_q,
-					u"Ghost mode, kept deleted messages, locked chats."_q),
-				info(st::menuIconSearch, u"Faster everywhere"_q,
-					u"A command palette, chat tabs and text snippets."_q),
-				info(st::menuIconPalette, u"Looks the way you want"_q,
-					u"Liquid glass, your own colors and a live aurora."_q),
-				info(st::menuIconExperimental, u"Power tools built in"_q,
-					u"Media downloads, chat stats, inline answers."_q),
+				info(st::menuIconStealth, Opal::Tr(u"Private by design"_q),
+					Opal::Tr(u"Ghost mode, kept deleted messages, locked chats."_q)),
+				info(st::menuIconSearch, Opal::Tr(u"Faster everywhere"_q),
+					Opal::Tr(u"A command palette, chat tabs and text snippets."_q)),
+				info(st::menuIconPalette, Opal::Tr(u"Looks the way you want"_q),
+					Opal::Tr(u"Liquid glass, your own colors and a live aurora."_q)),
+				info(st::menuIconExperimental, Opal::Tr(u"Power tools built in"_q),
+					Opal::Tr(u"Media downloads, chat stats, inline answers."_q)),
 			},
 		},
 		{
 			.icon = &st::menuIconStealth,
 			.sticker = u"cloud_password/password_input"_q,
-			.title = u"Privacy, your way"_q,
-			.subtitle = u"Decide what others can see, and keep what "
-				"matters to you."_q,
+			.title = Opal::Tr(u"Privacy, your way"_q),
+			.subtitle = Opal::Tr(u"Decide what others can see, and keep what "
+				"matters to you."_q),
 			.features = {
-				info(st::menuIconStealth, u"Ghost mode"_q,
-					u"Read, type and watch stories without being seen."_q,
+				info(st::menuIconStealth, Opal::Tr(u"Ghost mode"_q),
+					Opal::Tr(u"Read, type and watch stories without being seen."_q),
 					true),
-				info(st::menuIconRestore, u"Deleted and edited messages"_q,
-					u"Removed messages and earlier edits stay with you."_q),
-				info(st::menuIconLock, u"Hidden and locked chats"_q,
-					u"Hide chats from the list or lock them with a code."_q,
+				info(st::menuIconRestore, Opal::Tr(u"Deleted and edited messages"_q),
+					Opal::Tr(u"Removed messages and earlier edits stay with you."_q)),
+				info(st::menuIconLock, Opal::Tr(u"Hidden and locked chats"_q),
+					Opal::Tr(u"Hide chats from the list or lock them with a code."_q),
 					true),
-				info(st::menuIconLinks, u"Clean links"_q,
-					u"Tracking parameters are cut from links you send."_q),
+				info(st::menuIconLinks, Opal::Tr(u"Clean links"_q),
+					Opal::Tr(u"Tracking parameters are cut from links you send."_q)),
 			},
 			.monkey = true,
 		},
 		{
 			.icon = &st::menuIconSearch,
 			.sticker = u"search"_q,
-			.title = u"Move faster"_q,
-			.subtitle = u"Shortcuts that take you anywhere in a couple "
-				"of keys."_q,
+			.title = Opal::Tr(u"Move faster"_q),
+			.subtitle = Opal::Tr(u"Shortcuts that take you anywhere in a couple "
+				"of keys."_q),
 			.features = {
-				info(st::menuIconSearch, u"Command palette"_q,
-					u"Press Ctrl+K to jump to any chat, action or setting."_q),
-				info(st::menuIconChats, u"Chat tabs"_q,
-					u"Keep the chats you are working in one click away."_q),
-				info(st::menuIconEdit, u"Text snippets"_q,
-					u"Save replies you type often and insert them fast."_q),
-				info(st::menuIconFave, u"Bookmarks and folder presets"_q,
-					u"Star messages for later, set up folders in a tap."_q),
+				info(st::menuIconSearch, Opal::Tr(u"Command palette"_q),
+					Opal::Tr(u"Press Ctrl+K to jump to any chat, action or setting."_q)),
+				info(st::menuIconChats, Opal::Tr(u"Chat tabs"_q),
+					Opal::Tr(u"Keep the chats you are working in one click away."_q)),
+				info(st::menuIconEdit, Opal::Tr(u"Text snippets"_q),
+					Opal::Tr(u"Save replies you type often and insert them fast."_q)),
+				info(st::menuIconFave, Opal::Tr(u"Bookmarks and folder presets"_q),
+					Opal::Tr(u"Star messages for later, set up folders in a tap."_q)),
 			},
 		},
 		{
 			.icon = &st::menuIconPalette,
 			.sticker = u"palette"_q,
-			.title = u"Your style"_q,
-			.subtitle = u"An interface that feels light, modern and "
-				"personal."_q,
+			.title = Opal::Tr(u"Your style"_q),
+			.subtitle = Opal::Tr(u"An interface that feels light, modern and "
+				"personal."_q),
 			.features = {
-				info(st::menuIconTransparent, u"Liquid glass"_q,
-					u"Frosted panels and bars over your wallpaper."_q),
-				info(st::menuIconPalette, u"Colors and themes"_q,
-					u"Pick accent and bubble colors, share them as a theme."_q),
-				info(st::menuIconChangeColors, u"Animated aurora"_q,
-					u"Soft moving light behind your chats."_q),
-				info(st::menuIconCustomize, u"Icon packs and bubble shapes"_q,
-					u"Swap icon styles, round or sharpen the corners."_q),
+				info(st::menuIconTransparent, Opal::Tr(u"Liquid glass"_q),
+					Opal::Tr(u"Frosted panels and bars over your wallpaper."_q)),
+				info(st::menuIconPalette, Opal::Tr(u"Colors and themes"_q),
+					Opal::Tr(u"Pick accent and bubble colors, share them as a theme."_q)),
+				info(st::menuIconChangeColors, Opal::Tr(u"Animated aurora"_q),
+					Opal::Tr(u"Soft moving light behind your chats."_q)),
+				info(st::menuIconCustomize, Opal::Tr(u"Icon packs and bubble shapes"_q),
+					Opal::Tr(u"Swap icon styles, round or sharpen the corners."_q)),
 			},
 		},
 		{
 			.icon = &st::menuIconExperimental,
 			.sticker = u"stats"_q,
-			.title = u"Power tools"_q,
-			.subtitle = u"The little extras that save time every day."_q,
+			.title = Opal::Tr(u"Power tools"_q),
+			.subtitle = Opal::Tr(u"The little extras that save time every day."_q),
 			.features = {
-				info(st::menuIconDownload, u"Download all media"_q,
-					u"Save every photo and video from a chat at once."_q),
-				info(st::menuIconStats, u"Chat stats"_q,
-					u"See who talks the most and when, in any chat."_q),
-				info(st::menuIconOrderPrice, u"Inline answers"_q,
-					u"Type a sum, a unit or a currency, get the result."_q),
-				info(st::menuIconSoundOn, u"Playback speed"_q,
-					u"Default speeds for voice messages and videos."_q),
+				info(st::menuIconDownload, Opal::Tr(u"Download all media"_q),
+					Opal::Tr(u"Save every photo and video from a chat at once."_q)),
+				info(st::menuIconStats, Opal::Tr(u"Chat stats"_q),
+					Opal::Tr(u"See who talks the most and when, in any chat."_q)),
+				info(st::menuIconOrderPrice, Opal::Tr(u"Inline answers"_q),
+					Opal::Tr(u"Type a sum, a unit or a currency, get the result."_q)),
+				info(st::menuIconSoundOn, Opal::Tr(u"Playback speed"_q),
+					Opal::Tr(u"Default speeds for voice messages and videos."_q)),
 			},
 		},
 		{
 			.icon = &st::menuIconCustomize,
 			.sticker = u"chat/sparkles_emoji"_q,
-			.title = u"Pick your look"_q,
-			.subtitle = u"Try a few, the app changes as you click."_q,
+			.title = Opal::Tr(u"Pick your look"_q),
+			.subtitle = Opal::Tr(u"Try a few, the app changes as you click."_q),
 			.features = {
 				Switch(
 					&st::menuIconTransparent,
-					u"Glass panels"_q,
-					u"Frosted chat list, bars and menus."_q,
+					Opal::Tr(u"Glass panels"_q),
+					Opal::Tr(u"Frosted chat list, bars and menus."_q),
 					Option::GlassPanels),
 			},
 			.custom = true,
@@ -253,19 +254,19 @@ struct Page {
 		{
 			.icon = &st::menuIconSettings,
 			.sticker = u"cloud_password/password_input"_q,
-			.title = u"Final touches"_q,
-			.subtitle = u"Turn on a few favorites now, change them any time."_q,
+			.title = Opal::Tr(u"Final touches"_q),
+			.subtitle = Opal::Tr(u"Turn on a few favorites now, change them any time."_q),
 			.features = {
 				ghost,
 				Switch(
 					&st::menuIconChats,
-					u"Chat tabs"_q,
-					u"Tabs for your open chats above the messages."_q,
+					Opal::Tr(u"Chat tabs"_q),
+					Opal::Tr(u"Tabs for your open chats above the messages."_q),
 					Option::ChatTabs),
 				Switch(
 					&st::menuIconChangeColors,
-					u"Animated aurora"_q,
-					u"Moving light behind the chat wallpaper."_q,
+					Opal::Tr(u"Animated aurora"_q),
+					Opal::Tr(u"Moving light behind the chat wallpaper."_q),
 					Option::AnimatedAurora),
 				amoled,
 			},
@@ -287,49 +288,49 @@ constexpr auto kWhatsNewFor = "1.2";
 	return {
 		{
 			.sticker = u"greeting"_q,
-			.title = u"What's new in Opal 1.2"_q,
-			.subtitle = u"Keep what matters, safely, wherever you are."_q,
+			.title = Opal::Tr(u"What's new in Opal 1.2"_q),
+			.subtitle = Opal::Tr(u"Keep what matters, safely, wherever you are."_q),
 			.features = {
-				info(st::menuIconLock, u"Message vault"_q,
-					u"Save any message to an encrypted copy on this PC."_q),
-				info(st::menuIconShare, u"Cloud backup"_q,
-					u"End-to-end encrypted, log in with Telegram."_q),
-				info(st::menuIconStealth, u"Ghost mode per chat"_q,
-					u"Pick reads, typing or stories, or exempt a chat."_q),
-				info(st::menuIconExport, u"Backup files"_q,
-					u"Everything Opal keeps in one file, with a password."_q),
+				info(st::menuIconLock, Opal::Tr(u"Message vault"_q),
+					Opal::Tr(u"Save any message to an encrypted copy on this PC."_q)),
+				info(st::menuIconShare, Opal::Tr(u"Cloud backup"_q),
+					Opal::Tr(u"End-to-end encrypted, log in with Telegram."_q)),
+				info(st::menuIconStealth, Opal::Tr(u"Ghost mode per chat"_q),
+					Opal::Tr(u"Pick reads, typing or stories, or exempt a chat."_q)),
+				info(st::menuIconExport, Opal::Tr(u"Backup files"_q),
+					Opal::Tr(u"Everything Opal keeps in one file, with a password."_q)),
 			},
 		},
 		{
 			.sticker = u"search"_q,
-			.title = u"Get more done"_q,
-			.subtitle = u"Ctrl+K knows about your selection now."_q,
+			.title = Opal::Tr(u"Get more done"_q),
+			.subtitle = Opal::Tr(u"Ctrl+K knows about your selection now."_q),
 			.features = {
-				info(st::menuIconForward, u"Act on selected messages"_q,
-					u"Forward, translate, copy or vault from the palette."_q),
-				info(st::menuIconSelect, u"Select chats"_q,
-					u"Mute, archive, read or file many chats at once."_q),
-				info(st::menuIconStats, u"Deep stats"_q,
-					u"When people write, top words, reply times."_q),
-				info(st::menuIconPalette, u"Theme preview"_q,
-					u"Try a store theme before keeping it."_q),
+				info(st::menuIconForward, Opal::Tr(u"Act on selected messages"_q),
+					Opal::Tr(u"Forward, translate, copy or vault from the palette."_q)),
+				info(st::menuIconSelect, Opal::Tr(u"Select chats"_q),
+					Opal::Tr(u"Mute, archive, read or file many chats at once."_q)),
+				info(st::menuIconStats, Opal::Tr(u"Deep stats"_q),
+					Opal::Tr(u"When people write, top words, reply times."_q)),
+				info(st::menuIconPalette, Opal::Tr(u"Theme preview"_q),
+					Opal::Tr(u"Try a store theme before keeping it."_q)),
 			},
 		},
 		{
 			.icon = &st::menuIconNightMode,
 			.sticker = u"palette"_q,
-			.title = u"Your look, your hours"_q,
-			.subtitle = u"Turn these on now or later in Opal Preferences."_q,
+			.title = Opal::Tr(u"Your look, your hours"_q),
+			.subtitle = Opal::Tr(u"Turn these on now or later in Opal Preferences."_q),
 			.features = {
 				Switch(
 					&st::menuIconSchedule,
-					u"Night mode on a schedule"_q,
-					u"Dark from 21:00 to 07:00, times are adjustable."_q,
+					Opal::Tr(u"Night mode on a schedule"_q),
+					Opal::Tr(u"Dark from 21:00 to 07:00, times are adjustable."_q),
 					Option::NightSchedule),
 				Switch(
 					&st::menuIconChats,
-					u"Compact density"_q,
-					u"Shorter chat rows and tighter messages."_q,
+					Opal::Tr(u"Compact density"_q),
+					Opal::Tr(u"Shorter chat rows and tighter messages."_q),
 					Option::CompactDensity),
 			},
 		},
@@ -464,18 +465,18 @@ bool Tour::last() const {
 
 QString Tour::primaryText() const {
 	return last()
-		? u"Start messaging"_q
+		? Opal::Tr(u"Start messaging"_q)
 		: !_page
-		? (_whatsNew ? u"Show me"_q : u"Take the tour"_q)
-		: u"Next"_q;
+		? (_whatsNew ? Opal::Tr(u"Show me"_q) : Opal::Tr(u"Take the tour"_q))
+		: Opal::Tr(u"Next"_q);
 }
 
 QString Tour::secondaryText() const {
 	return !_page
-		? u"Skip"_q
+		? Opal::Tr(u"Skip"_q)
 		: last()
-		? u"All preferences"_q
-		: u"Back"_q;
+		? Opal::Tr(u"All preferences"_q)
+		: Opal::Tr(u"Back"_q);
 }
 
 Lottie::Icon *Tour::sticker(int index) {
@@ -895,7 +896,7 @@ void Tour::paintHeroContent(
 
 	if (index > 0) {
 		const auto step = Font(11, true);
-		const auto label = u"STEP %1 OF %2"_q
+		const auto label = Opal::Tr(u"STEP %1 OF %2"_q)
 			.arg(index)
 			.arg(int(_pages.size()) - 1);
 		p.setFont(step);
@@ -921,9 +922,9 @@ void Tour::paintPickers(QPainter &p, int index, int shift) {
 	p.setFont(label);
 	p.setPen(st::windowSubTextFg);
 	const auto titles = std::array{
-		u"ACCENT COLOR"_q,
+		Opal::Tr(u"ACCENT COLOR"_q),
 		u"THEME"_q,
-		u"MESSAGE BUBBLES"_q,
+		Opal::Tr(u"MESSAGE BUBBLES"_q),
 	};
 	for (auto i = 0; i != 3; ++i) {
 		p.drawText(left, all.labels[i], titles[i]);
@@ -1003,7 +1004,7 @@ void Tour::paintPickers(QPainter &p, int index, int shift) {
 
 	// Day and night.
 	const auto night = Window::Theme::IsNightMode();
-	const auto themeNames = std::array{ u"Day"_q, u"Night"_q };
+	const auto themeNames = std::array{ Opal::Tr(u"Day"_q), Opal::Tr(u"Night"_q) };
 	const auto themeColors = std::array{
 		QColor(0xff, 0xff, 0xff),
 		QColor(0x1c, 0x1c, 0x22),
@@ -1050,9 +1051,9 @@ void Tour::paintPickers(QPainter &p, int index, int shift) {
 	// Bubble corners.
 	const auto radius = Get(Number::BubbleRadius);
 	const auto bubbleNames = std::array{
-		u"Sharp"_q,
-		u"Classic"_q,
-		u"Round"_q,
+		Opal::Tr(u"Sharp"_q),
+		Opal::Tr(u"Classic"_q),
+		Opal::Tr(u"Round"_q),
 	};
 	for (auto i = 0; i != int(all.bubbles.size()); ++i) {
 		const auto rect = all.bubbles[i];
