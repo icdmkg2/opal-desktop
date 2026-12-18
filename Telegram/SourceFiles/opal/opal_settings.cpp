@@ -80,7 +80,7 @@ const auto kOptions = std::array<OptionEntry, 65>{ {
 	{ Option::HidePhoneNumber, u"hide_phone_number"_q },
 	{ Option::EditedIcon, u"edited_icon"_q },
 	{ Option::WidePosts, u"wide_posts"_q },
-	{ Option::AdBlock, u"ad_block"_q },
+	{ Option::AdBlock, u"ad_block"_q, true },
 	{ Option::RemoveMessageTail, u"remove_message_tail"_q },
 	{ Option::ReplyColors, u"reply_colors"_q, true },
 	{ Option::ReplyEmoji, u"reply_emoji"_q, true },

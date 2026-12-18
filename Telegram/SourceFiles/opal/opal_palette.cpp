@@ -314,6 +314,8 @@ struct Item {
 	toggle(Opal::Tr(u"Pure black (AMOLED)"_q), Option::AmoledBlack,
 		Opal::Tr(u"amoled black oled"_q));
 	toggle(Opal::Tr(u"Snow effect"_q), Option::SnowEffect, Opal::Tr(u"snow winter"_q));
+	toggle(Opal::Tr(u"Block Telegram ads"_q), Option::AdBlock,
+		Opal::Tr(u"adblock ad blocker sponsored messages search feed video"_q));
 	toggle(Opal::Tr(u"Strip tracking from links"_q), Option::StripTracking,
 		Opal::Tr(u"links utm tracking privacy"_q));
 	toggle(Opal::Tr(u"Link previews off"_q), Option::NoLinkPreviews,

@@ -57,11 +57,12 @@ template <typename Fields>
 SponsoredMessages::SponsoredMessages(not_null<Main::Session*> session)
 : _session(session)
 , _clearTimer([=] { clearOldRequests(); }) {
-	Data::AmPremiumValue(
-		_session
-	) | rpl::on_next([=](bool premium) {
-		if (premium) {
-			clear();
+	rpl::combine(
+		Data::AmPremiumValue(_session),
+		Opal::EnabledValue(Opal::Option::AdBlock)
+	) | rpl::on_next([=](bool premium, bool blocked) {
+		if (premium || blocked) {
+			clearAds();
 		}
 	}, _lifetime);
 }
@@ -74,6 +75,15 @@ SponsoredMessages::~SponsoredMessages() {
 
 void SponsoredMessages::clear() {
 	_lifetime.destroy();
+	clearAds();
+}
+
+void SponsoredMessages::clearAds() {
+	_clearTimer.cancel();
+	for (const auto &request : base::take(_requestsForVideo)) {
+		_session->api().request(request.second.requestId).cancel();
+	}
+	base::take(_dataForVideo);
 	for (const auto &request : base::take(_requests)) {
 		_session->api().request(request.second.requestId).cancel();
 	}
@@ -767,6 +777,9 @@ void SponsoredMessages::view(const FullMsgId &fullId) {
 }
 
 void SponsoredMessages::view(const QByteArray &randomId) {
+	if (Opal::Enabled(Opal::Option::AdBlock)) {
+		return;
+	}
 	auto &request = _viewRequests[randomId];
 	if (request.requestId || TooEarlyForRequest(request.lastReceived)) {
 		return;

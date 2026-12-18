@@ -2155,9 +2155,13 @@ void SetupHistory(
 	});
 	AddToggle(
 		container,
-		Opal::Tr(u"Hide sponsored messages"_q),
+		Opal::Tr(u"Block Telegram ads"_q),
 		Option::AdBlock,
 		st::menuIconAntispam);
+	AddAbout(
+		container,
+		Opal::Tr(u"Hide sponsored results in search, the news feed, channels, "
+		"bot chats and videos. Regular channel posts stay visible."_q));
 	AddToggle(
 		container,
 		Opal::Tr(u"Filter zalgo text"_q),
