@@ -245,6 +245,7 @@ private:
 		const MTPSponsoredMessage &message);
 	[[nodiscard]] SponsoredForVideo prepareForVideo(
 		not_null<PeerData*> peer);
+	void clearAds();
 	void clearOldRequests();
 
 	const Entry *find(const FullMsgId &fullId) const;

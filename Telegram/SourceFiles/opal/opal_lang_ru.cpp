@@ -12,7 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Opal::details {
 
 void FillRussian(QHash<QString, QString> &map) {
-	map.reserve(810);
+	map.reserve(814);
 	map.insert(
 		u" (in use)"_q,
 		u" (занято)"_q);
@@ -902,8 +902,16 @@ void FillRussian(QHash<QString, QString> &map) {
 		u"Hide share button"_q,
 		u"Скрыть кнопку «Поделиться»"_q);
 	map.insert(
-		u"Hide sponsored messages"_q,
-		u"Скрывать спонсорские сообщения"_q);
+		u"Block Telegram ads"_q,
+		u"Блокировать рекламу Telegram"_q);
+	map.insert(
+		u"Hide sponsored results in search, the news feed, channels, "
+		"bot chats and videos. Regular channel posts stay visible."_q,
+		u"Скрывать рекламу в поиске, ленте новостей, каналах, чатах с ботами и видео. "
+		"Обычные публикации каналов остаются видны."_q);
+	map.insert(
+		u"adblock ad blocker sponsored messages search feed video"_q,
+		u"adblock ad blocker sponsored messages search feed video реклама блокировка спонсорские сообщения поиск лента видео"_q);
 	map.insert(
 		u"Hide status line"_q,
 		u"Скрыть строку статуса"_q);

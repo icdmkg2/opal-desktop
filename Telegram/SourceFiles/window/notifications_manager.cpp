@@ -42,6 +42,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio_track.h"
 #include "mtproto/mtproto_config.h"
 #include "opal/opal_alerts.h"
+#include "opal/opal_settings.h"
 #include "platform/platform_notifications_manager.h"
 #include "platform/platform_specific.h"
 #include "ui/text/text_utilities.h"
@@ -410,6 +411,9 @@ System::SkipState System::computeSkipState(
 		return { SkipState::Skip };
 	}
 
+	if (item->isSponsored() && Opal::Enabled(Opal::Option::AdBlock)) {
+		return { SkipState::Skip };
+	}
 	if (messageType && ::Opal::MatchesAlertWords(item)) {
 		return { .value = SkipState::DontSkip, .silent = false };
 	}

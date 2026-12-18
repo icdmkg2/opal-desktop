@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "dialogs/ui/chat_search_in.h" // IsHashOrCashtagSearchQuery
 #include "main/main_session.h"
+#include "opal/opal_settings.h"
 
 namespace Api {
 namespace {
@@ -55,6 +56,7 @@ void PeerSearch::request(
 	cache.requested = true;
 	cache.result.query = _query;
 	if (_type != Type::WithSponsored
+		|| Opal::Enabled(Opal::Option::AdBlock)
 		|| _query.size() < kMinSponsoredQueryLength) {
 		cache.sponsoredReady = true;
 	} else {

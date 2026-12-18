@@ -489,6 +489,19 @@ Widget::Widget(
 		[=] { searchCursorMoved(); },
 		Qt::QueuedConnection); // So getLastText() works already.
 
+	Opal::EnabledValue(
+		Opal::Option::AdBlock
+	) | rpl::skip(1) | rpl::on_next([=] {
+		_peerSearch.clear();
+		const auto query = _searchState.query.trimmed();
+		if (peerSearchRequired() && !query.isEmpty()) {
+			peerSearchReceived({});
+			_peerSearch.request(query, [=](Api::PeerSearchResult result) {
+				peerSearchReceived(std::move(result));
+			});
+		}
+	}, lifetime());
+
 	Opal::PendingUpdateValue() | rpl::on_next([=](const QString &) {
 		// A removed pending update drops the button too.
 		if (!Opal::HasPendingUpdate() && _updateTelegram

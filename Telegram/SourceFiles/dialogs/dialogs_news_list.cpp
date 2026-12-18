@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "opal/opal_settings.h"
 #include "mainwindow.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/controls/swipe_handler_data.h"
@@ -214,7 +215,19 @@ void NewsList::start() {
 			decideInterests();
 		}, _dataLifetime);
 	}
-	requestAds();
+	Opal::EnabledValue(
+		Opal::Option::AdBlock
+	) | rpl::on_next([=](bool blocked) {
+		if (!blocked) {
+			requestAds();
+			return;
+		}
+		_feed->cancelAds();
+		_adsReach = 0;
+		if (_ads) {
+			mutate([&] { _ads = nullptr; });
+		}
+	}, _dataLifetime);
 	checkPreload();
 }
 
@@ -779,6 +792,9 @@ void NewsList::clearData() {
 }
 
 void NewsList::requestAds() {
+	if (Opal::Enabled(Opal::Option::AdBlock)) {
+		return;
+	}
 	_feed->requestAds([=](Data::SponsoredForNews &&batch) {
 		if (batch.list.empty() && !_ads) {
 			return;

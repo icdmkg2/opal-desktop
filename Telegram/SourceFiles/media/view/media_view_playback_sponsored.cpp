@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "opal/opal_settings.h"
 #include "menu/menu_sponsored.h"
 #include "ui/effects/numbers_animation.h"
 #include "ui/effects/ripple_animation.h"
@@ -564,6 +565,15 @@ PlaybackSponsored::PlaybackSponsored(
 , _itemId(item->fullId())
 , _controlsGeometry(controls->geometryValue())
 , _timer([=] { update(); }) {
+	Opal::EnabledValue(
+		Opal::Option::AdBlock
+	) | rpl::on_next([=](bool blocked) {
+		if (blocked) {
+			_timer.cancel();
+			_widget = nullptr;
+			_data = std::nullopt;
+		}
+	}, _lifetime);
 	_session->sponsoredMessages().requestForVideo(item, crl::guard(this, [=](
 			Data::SponsoredForVideo data) {
 		if (data.list.empty()) {
