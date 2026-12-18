@@ -9,7 +9,7 @@
 
 #define MyAppShortName "Opal"
 #define MyAppName "Opal"
-#define MyAppVersion "1.3"
+#define MyAppVersion "1.3.1"
 #define MyAppPublisher "Opal contributors"
 #define MyAppURL "https://github.com/icdmkg2/opal-desktop"
 #define MyAppExeName "Opal.exe"
@@ -39,7 +39,7 @@ Compression=lzma2/max
 SolidCompression=yes
 DisableStartupPrompt=yes
 PrivilegesRequired=lowest
-VersionInfoVersion={#MyAppVersion}.0.0
+VersionInfoVersion={#MyAppVersion}.0
 VersionInfoProductName={#MyAppName}
 CloseApplications=force
 DisableDirPage=no
