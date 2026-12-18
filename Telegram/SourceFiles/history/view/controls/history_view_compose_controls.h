@@ -428,6 +428,7 @@ private:
 	bool updateReplaceMediaButton();
 	void startMediaReplace();
 	void updateOuterGeometry(QRect rect);
+	void updateAttachBotsMenuPosition();
 	void paintBackground(QPainter &p, QRect full, QRect clip);
 	[[nodiscard]] int glassSendSkip() const;
 

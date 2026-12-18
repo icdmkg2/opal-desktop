@@ -5326,6 +5326,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 	}
 	if (_attachToggle) {
 		_attachToggle->moveToLeft(left, buttonsTop);
+		updateAttachBotsMenuPosition();
 		left += _attachToggle->width();
 	}
 	if (_sendAs) {
@@ -5839,9 +5840,7 @@ void ComposeControls::updateOuterGeometry(QRect rect) {
 	if (_tabbedPanel) {
 		_tabbedPanel->moveBottomRight(bottom, rect.x() + rect.width());
 	}
-	if (_attachBotsMenu) {
-		_attachBotsMenu->moveToLeft(0, bottom - _attachBotsMenu->height());
-	}
+	updateAttachBotsMenuPosition();
 	if (_aiTooltipManager) {
 		_aiTooltipManager->updateGeometry();
 	}
@@ -5941,6 +5940,21 @@ bool ComposeControls::updateSendAsButton(
 	return true;
 }
 
+void ComposeControls::updateAttachBotsMenuPosition() {
+	if (!_attachBotsMenu || !_attachToggle) {
+		return;
+	}
+	const auto anchor = _panelsParent->mapFromGlobal(
+		_attachToggle->mapToGlobal(QPoint()));
+	const auto menuWidth = _attachBotsMenu->width();
+	const auto left = style::RightToLeft()
+		? anchor.x() + _attachToggle->width() - menuWidth
+		: anchor.x();
+	_attachBotsMenu->move(
+		std::clamp(left, 0, std::max(_panelsParent->width() - menuWidth, 0)),
+		anchor.y() - _attachBotsMenu->height());
+}
+
 void ComposeControls::updateAttachBotsMenu() {
 	if (const auto menu = base::take(_attachBotsMenu)) {
 		menu->hideFast();
@@ -5974,9 +5988,9 @@ void ComposeControls::updateAttachBotsMenu() {
 	if (!ChatHelpers::ShowPanelOnClick()) {
 		_attachToggle->installEventFilter(_attachBotsMenu.get());
 	}
-	_attachBotsMenu->heightValue(
+	_attachBotsMenu->sizeValue(
 	) | rpl::on_next([=] {
-		updateOuterGeometry(_wrap->geometry());
+		updateAttachBotsMenuPosition();
 	}, _attachBotsMenu->lifetime());
 }
 
