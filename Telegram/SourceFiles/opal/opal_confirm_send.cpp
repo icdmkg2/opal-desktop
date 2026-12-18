@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_confirm_send.h"
+#include "opal/opal_lang.h"
 
 #include "data/data_document.h"
 #include "lang/lang_keys.h"
@@ -30,9 +31,9 @@ bool Confirmed = false;
 
 [[nodiscard]] QString Question(SendKind kind) {
 	switch (kind) {
-	case SendKind::Sticker: return u"Send this sticker?"_q;
-	case SendKind::Gif: return u"Send this GIF?"_q;
-	case SendKind::Voice: return u"Send this voice message?"_q;
+	case SendKind::Sticker: return Opal::Tr(u"Send this sticker?"_q);
+	case SendKind::Gif: return Opal::Tr(u"Send this GIF?"_q);
+	case SendKind::Voice: return Opal::Tr(u"Send this voice message?"_q);
 	case SendKind::Other: break;
 	}
 	return QString();

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_chat_lock.h"
+#include "opal/opal_lang.h"
 
 #include "data/data_peer.h"
 #include "data/data_session.h"
@@ -145,7 +146,7 @@ void AddSystemUnlock(not_null<Ui::GenericBox*> box, Fn<void()> done) {
 			}
 			base::SuggestSystemUnlock(
 				strong,
-				u"Unlock the chat in Opal"_q,
+				Opal::Tr(u"Unlock the chat in Opal"_q),
 				[=](base::SystemUnlockResult result) {
 					crl::on_main([=] {
 						const auto strong = weak.get();
@@ -168,7 +169,7 @@ void ShowCodeBox(
 		Fn<void()> done) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(rpl::single(title));
-		const auto field = AddCodeField(box, u"Chat code"_q);
+		const auto field = AddCodeField(box, Opal::Tr(u"Chat code"_q));
 		const auto submit = [=] {
 			if (CodeMatches(field->getLastText())) {
 				box->closeBox();
@@ -180,7 +181,7 @@ void ShowCodeBox(
 		};
 		QObject::connect(field, &Ui::MaskedInputField::submitted, submit);
 		box->setFocusCallback([=] { field->setFocusFast(); });
-		box->addButton(rpl::single(u"Unlock"_q), submit);
+		box->addButton(rpl::single(Opal::Tr(u"Unlock"_q)), submit);
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 		AddSystemUnlock(box, done);
 	}));
@@ -221,7 +222,7 @@ protected:
 		const auto left = st::boxRowPadding.left();
 		const auto size = st::defaultPeerListItem.photoSize;
 		_peer->paintUserpic(p, _userpic, left, (height() - size) / 2, size);
-		const auto unhide = u"Unhide"_q;
+		const auto unhide = Opal::Tr(u"Unhide"_q);
 		const auto unhideWidth = st::semiboldFont->width(unhide);
 		const auto textLeft = left + size + 14;
 		const auto available = width()
@@ -252,7 +253,7 @@ protected:
 
 private:
 	[[nodiscard]] QRect unhideRect() const {
-		const auto w = st::semiboldFont->width(u"Unhide"_q);
+		const auto w = st::semiboldFont->width(Opal::Tr(u"Unhide"_q));
 		return QRect(
 			width() - st::boxRowPadding.right() - w,
 			0,
@@ -287,8 +288,8 @@ void FillHidden(
 		list->add(
 			object_ptr<Ui::FlatLabel>(
 				list,
-				rpl::single(u"No hidden chats. Right-click a chat and "
-					"choose Hide chat."_q),
+				rpl::single(Opal::Tr(u"No hidden chats. Right-click a chat and "
+					"choose Hide chat."_q)),
 				st::boxLabel),
 			st::boxRowPadding + QMargins(0, 12, 0, 12));
 	}
@@ -341,13 +342,13 @@ void ToggleChatHidden(
 			Unlocked = QString();
 		}
 		controller->showToast(hide
-			? u"Chat hidden. Find it in the main menu under Hidden chats."_q
-			: u"Chat is back in the list."_q);
+			? Opal::Tr(u"Chat hidden. Find it in the main menu under Hidden chats."_q)
+			: Opal::Tr(u"Chat is back in the list."_q));
 	};
 	if (hide && HasChatCode()) {
 		apply();
 	} else {
-		WithCode(controller, u"Unhide chat"_q, apply);
+		WithCode(controller, Opal::Tr(u"Unhide chat"_q), apply);
 	}
 }
 
@@ -365,13 +366,13 @@ void ToggleChatLocked(
 		}
 		WriteSet(kLockedKey, set);
 		controller->showToast(lock
-			? u"Chat locked. It asks for your chat code to open."_q
-			: u"Chat unlocked."_q);
+			? Opal::Tr(u"Chat locked. It asks for your chat code to open."_q)
+			: Opal::Tr(u"Chat unlocked."_q));
 	};
 	if (lock && HasChatCode()) {
 		apply();
 	} else {
-		WithCode(controller, u"Unlock chat"_q, apply);
+		WithCode(controller, Opal::Tr(u"Unlock chat"_q), apply);
 	}
 }
 
@@ -418,19 +419,19 @@ void ShowSetChatCodeBox(
 	const auto had = HasChatCode();
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(rpl::single(had
-			? u"Change chat code"_q
-			: u"Create a chat code"_q));
+			? Opal::Tr(u"Change chat code"_q)
+			: Opal::Tr(u"Create a chat code"_q)));
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			rpl::single(u"Hidden and locked chats ask for this code. "
-				"It is kept on this computer only."_q),
+			rpl::single(Opal::Tr(u"Hidden and locked chats ask for this code. "
+				"It is kept on this computer only."_q)),
 			st::boxLabel),
 			st::boxRowPadding + QMargins(0, 0, 0, 8));
 		const auto current = had
-			? AddCodeField(box, u"Current code"_q).get()
+			? AddCodeField(box, Opal::Tr(u"Current code"_q)).get()
 			: nullptr;
-		const auto code = AddCodeField(box, u"New code"_q);
-		const auto repeat = AddCodeField(box, u"Repeat new code"_q);
+		const auto code = AddCodeField(box, Opal::Tr(u"New code"_q));
+		const auto repeat = AddCodeField(box, Opal::Tr(u"Repeat new code"_q));
 		const auto submit = [=] {
 			if (current && !CodeMatches(current->getLastText())) {
 				current->showError();
@@ -466,7 +467,7 @@ void ShowSetChatCodeBox(
 void ShowHiddenChatsBox(not_null<Window::SessionController*> controller) {
 	const auto show = [=] {
 		controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-			box->setTitle(rpl::single(u"Hidden chats"_q));
+			box->setTitle(rpl::single(Opal::Tr(u"Hidden chats"_q)));
 			box->setWidth(st::boxWideWidth);
 			box->setNoContentMargin(true);
 			const auto list = box->addRow(
@@ -480,7 +481,7 @@ void ShowHiddenChatsBox(not_null<Window::SessionController*> controller) {
 		}));
 	};
 	if (HasChatCode()) {
-		ShowCodeBox(controller, u"Hidden chats"_q, show);
+		ShowCodeBox(controller, Opal::Tr(u"Hidden chats"_q), show);
 	} else {
 		show();
 	}

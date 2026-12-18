@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_colors.h"
+#include "opal/opal_lang.h"
 
 #include "ui/style/style_palette_colorizer.h"
 #include "window/themes/window_theme.h"
@@ -295,7 +296,7 @@ void Apply() {
 } // namespace
 
 QString ColorSlotTitle(ColorSlot slot) {
-	return kSlotTitles[int(slot)];
+	return Opal::Tr(kSlotTitles[int(slot)]);
 }
 
 std::optional<QColor> CustomColor(ColorSlot slot) {
@@ -370,13 +371,13 @@ void ImportCustomColors(const QJsonObject &object) {
 const std::vector<ColorPreset> &AccentPresets() {
 	static const auto result = std::vector<ColorPreset>{
 		{ u"Opal"_q, QColor(0x7b, 0x61, 0xe8) },
-		{ u"Ocean"_q, QColor(0x2f, 0x8c, 0xe5) },
-		{ u"Teal"_q, QColor(0x1f, 0xa3, 0x96) },
-		{ u"Lime"_q, QColor(0x4c, 0xaf, 0x50) },
-		{ u"Amber"_q, QColor(0xe8, 0x9b, 0x1e) },
-		{ u"Coral"_q, QColor(0xe8, 0x5d, 0x4a) },
-		{ u"Rose"_q, QColor(0xe0, 0x4f, 0x8f) },
-		{ u"Graphite"_q, QColor(0x6b, 0x72, 0x80) },
+		{ Opal::Tr(u"Ocean"_q), QColor(0x2f, 0x8c, 0xe5) },
+		{ Opal::Tr(u"Teal"_q), QColor(0x1f, 0xa3, 0x96) },
+		{ Opal::Tr(u"Lime"_q), QColor(0x4c, 0xaf, 0x50) },
+		{ Opal::Tr(u"Amber"_q), QColor(0xe8, 0x9b, 0x1e) },
+		{ Opal::Tr(u"Coral"_q), QColor(0xe8, 0x5d, 0x4a) },
+		{ Opal::Tr(u"Rose"_q), QColor(0xe0, 0x4f, 0x8f) },
+		{ Opal::Tr(u"Graphite"_q), QColor(0x6b, 0x72, 0x80) },
 	};
 	return result;
 }

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_bulk.h"
+#include "opal/opal_lang.h"
 
 #include "apiwrap.h"
 #include "data/data_chat_filters.h"
@@ -60,7 +61,7 @@ using Histories = std::vector<not_null<History*>>;
 }
 
 [[nodiscard]] QString Chats(int count) {
-	return (count == 1) ? u"1 chat"_q : u"%1 chats"_q.arg(count);
+	return (count == 1) ? Opal::Tr(u"1 chat"_q) : Opal::Tr(u"%1 chats"_q).arg(count);
 }
 
 // All the chats go into the folder with one request, instead of one
@@ -97,7 +98,7 @@ void AddToFolder(
 		filter.tl()
 	)).done([=] {
 		if (const auto strong = weak.get()) {
-			strong->showToast(u"Added %1 to %2."_q.arg(Chats(count), name));
+			strong->showToast(Opal::Tr(u"Added %1 to %2."_q).arg(Chats(count), name));
 		}
 	}).fail([=](const MTP::Error &error) {
 		session->data().chatsFilters().set(was);
@@ -105,8 +106,8 @@ void AddToFolder(
 			strong->showToast(
 				error.type().startsWith(u"CHATLIST"_q)
 					|| error.type().contains(u"TOO_MUCH"_q)
-				? u"The folder can't hold that many chats."_q
-				: u"Could not change the folder: "_q + error.type());
+				? Opal::Tr(u"The folder can't hold that many chats."_q)
+				: Opal::Tr(u"Could not change the folder: "_q) + error.type());
 		}
 	}).send();
 }
@@ -122,12 +123,12 @@ void ShowFolderChoice(
 		}
 	}
 	if (filters.empty()) {
-		controller->showToast(u"Make a folder first in Settings, Folders "
-			"(shared folders can't take chats from here)."_q);
+		controller->showToast(Opal::Tr(u"Make a folder first in Settings, Folders "
+			"(shared folders can't take chats from here)."_q));
 		return;
 	}
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Add to folder"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Add to folder"_q)));
 		for (const auto &filter : filters) {
 			const auto button = box->addRow(
 				object_ptr<Ui::RoundButton>(
@@ -159,7 +160,7 @@ void ShowActions(
 		}
 	};
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"%1 selected"_q.arg(Chats(count))));
+		box->setTitle(rpl::single(Opal::Tr(u"%1 selected"_q).arg(Chats(count))));
 		box->setWidth(st::boxWideWidth);
 		const auto action = [&](const QString &text, Fn<void()> callback) {
 			const auto button = box->addRow(
@@ -177,29 +178,29 @@ void ShowActions(
 				callback();
 			});
 		};
-		action(u"Mute"_q, [=] {
+		action(Opal::Tr(u"Mute"_q), [=] {
 			for (const auto &history : histories) {
 				history->owner().notifySettings().update(
 					history,
 					Data::MuteValue{ .forever = true });
 			}
-			done(u"Muted"_q);
+			done(Opal::Tr(u"Muted"_q));
 		});
-		action(u"Unmute"_q, [=] {
+		action(Opal::Tr(u"Unmute"_q), [=] {
 			for (const auto &history : histories) {
 				history->owner().notifySettings().update(
 					history,
 					Data::MuteValue{ .unmute = true });
 			}
-			done(u"Unmuted"_q);
+			done(Opal::Tr(u"Unmuted"_q));
 		});
-		action(u"Mark as read"_q, [=] {
+		action(Opal::Tr(u"Mark as read"_q), [=] {
 			for (const auto &history : histories) {
 				MarkAsReadMenu::MarkAsReadThread(history);
 			}
-			done(u"Marked as read:"_q);
+			done(Opal::Tr(u"Marked as read:"_q));
 		});
-		action(u"Archive"_q, [=] {
+		action(Opal::Tr(u"Archive"_q), [=] {
 			if (const auto strong = weak.get()) {
 				for (const auto &history : histories) {
 					if (!history->folder()) {
@@ -211,7 +212,7 @@ void ShowActions(
 				}
 			}
 		});
-		action(u"Unarchive"_q, [=] {
+		action(Opal::Tr(u"Unarchive"_q), [=] {
 			if (const auto strong = weak.get()) {
 				for (const auto &history : histories) {
 					if (history->folder()) {
@@ -223,7 +224,7 @@ void ShowActions(
 				}
 			}
 		});
-		action(u"Add to folder..."_q, [=] {
+		action(Opal::Tr(u"Add to folder..."_q), [=] {
 			if (const auto strong = weak.get()) {
 				ShowFolderChoice(strong, histories);
 			}
@@ -245,14 +246,14 @@ void ShowBulkChatsBox(not_null<Window::SessionController*> controller) {
 			rpl::variable<int> count = 0;
 		};
 		const auto state = box->lifetime().make_state<State>();
-		box->setTitle(rpl::single(u"Select chats"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Select chats"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setMaxHeight(st::boxMaxListHeight);
 		const auto search = box->addRow(
 			object_ptr<Ui::InputField>(
 				box,
 				st::defaultInputField,
-				rpl::single(u"Search chats"_q)),
+				rpl::single(Opal::Tr(u"Search chats"_q))),
 			st::boxRowPadding + QMargins(0, 4, 0, 8));
 		for (const auto &history : all) {
 			const auto row = box->addRow(
@@ -297,7 +298,7 @@ void ShowBulkChatsBox(not_null<Window::SessionController*> controller) {
 		box->setFocusCallback([=] { search->setFocusFast(); });
 		box->addButton(
 			state->count.value() | rpl::map([](int count) {
-				return count ? u"Next (%1)"_q.arg(count) : u"Next"_q;
+				return count ? Opal::Tr(u"Next (%1)"_q).arg(count) : Opal::Tr(u"Next"_q);
 			}),
 			[=] {
 				if (state->chosen.empty()) {

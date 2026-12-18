@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_history.h"
+#include "opal/opal_lang.h"
 #include "base/timer.h"
 #include "core/click_handler_types.h"
 #include "base/zlib_help.h"
@@ -167,7 +168,7 @@ KeptRecord &Store::touch(
 	const auto peer = item->history()->peer;
 	record.peer = key.peer;
 	record.msg = key.msg;
-	record.chat = peer->isSelf() ? u"Saved Messages"_q : peer->name();
+	record.chat = peer->isSelf() ? Opal::Tr(u"Saved Messages"_q) : peer->name();
 	record.sender = item->from()->name();
 	record.date = item->date();
 	if (const auto media = item->media()) {
@@ -316,7 +317,7 @@ void ShowEditHistoryBox(
 		TimeId currentDate,
 		TextWithEntities current) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Edit history"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Edit history"_q)));
 		box->setWidth(st::boxWideWidth);
 		const auto add = [&](const QString &title, TextWithEntities text) {
 			box->addRow(
@@ -333,7 +334,7 @@ void ShowEditHistoryBox(
 				object_ptr<Ui::FlatLabel>(
 					box,
 					rpl::single(text.empty()
-						? TextWithEntities{ u"(no text)"_q }
+						? TextWithEntities{ Opal::Tr(u"(no text)"_q) }
 						: std::move(text)),
 					st::boxLabel));
 			label->setSelectable(true);
@@ -341,7 +342,7 @@ void ShowEditHistoryBox(
 		auto index = 0;
 		for (const auto &entry : entries) {
 			add(
-				(index++ ? u"Edit %1 · "_q.arg(index - 1) : u"Original · "_q)
+				(index++ ? Opal::Tr(u"Edit %1 · "_q).arg(index - 1) : u"Original · "_q)
 					+ FormatDate(entry.date),
 				entry.text);
 		}
@@ -357,37 +358,37 @@ struct HideableItem {
 
 [[nodiscard]] const std::vector<HideableItem> &HideableItems() {
 	static const auto result = std::vector<HideableItem>{
-		{ u"Reply"_q, [] {
+		{ Opal::Tr(u"Reply"_q), [] {
 			return QStringList{ tr::lng_context_reply_msg(tr::now) };
 		} },
-		{ u"Copy text"_q, [] {
+		{ Opal::Tr(u"Copy text"_q), [] {
 			return QStringList{ tr::lng_context_copy_text(tr::now) };
 		} },
-		{ u"Forward"_q, [] {
+		{ Opal::Tr(u"Forward"_q), [] {
 			return QStringList{ tr::lng_context_forward_msg(tr::now) };
 		} },
-		{ u"Pin and unpin"_q, [] {
+		{ Opal::Tr(u"Pin and unpin"_q), [] {
 			return QStringList{
 				tr::lng_context_pin_msg(tr::now),
 				tr::lng_context_unpin_msg(tr::now),
 			};
 		} },
-		{ u"Select"_q, [] {
+		{ Opal::Tr(u"Select"_q), [] {
 			return QStringList{ tr::lng_context_select_msg(tr::now) };
 		} },
-		{ u"Report"_q, [] {
+		{ Opal::Tr(u"Report"_q), [] {
 			return QStringList{ tr::lng_context_report_msg(tr::now) };
 		} },
-		{ u"Translate"_q, [] {
+		{ Opal::Tr(u"Translate"_q), [] {
 			return QStringList{ tr::lng_context_translate(tr::now) };
 		} },
-		{ u"Copy link"_q, [] {
+		{ Opal::Tr(u"Copy link"_q), [] {
 			return QStringList{
 				tr::lng_context_copy_post_link(tr::now),
 				tr::lng_context_copy_message_link(tr::now),
 			};
 		} },
-		{ u"Delete"_q, [] {
+		{ Opal::Tr(u"Delete"_q), [] {
 			return QStringList{ tr::lng_context_delete_msg(tr::now) };
 		} },
 	};
@@ -399,62 +400,62 @@ void ShowMessageDetailsBox(
 		not_null<HistoryItem*> item) {
 	auto rows = std::vector<std::pair<QString, QString>>();
 	const auto peer = item->history()->peer;
-	rows.push_back({ u"Message ID"_q, QString::number(item->id.bare) });
-	rows.push_back({ u"Chat"_q, peer->name() });
-	rows.push_back({ u"Chat ID"_q, PeerApiId(peer) });
+	rows.push_back({ Opal::Tr(u"Message ID"_q), QString::number(item->id.bare) });
+	rows.push_back({ Opal::Tr(u"Chat"_q), peer->name() });
+	rows.push_back({ Opal::Tr(u"Chat ID"_q), PeerApiId(peer) });
 	if (const auto from = item->from(); from != peer) {
-		rows.push_back({ u"Sender"_q, from->name() });
-		rows.push_back({ u"Sender ID"_q, PeerApiId(from) });
+		rows.push_back({ Opal::Tr(u"Sender"_q), from->name() });
+		rows.push_back({ Opal::Tr(u"Sender ID"_q), PeerApiId(from) });
 	}
 	const auto sender = item->from();
 	if (const auto dc = PeerDcId(sender)) {
-		rows.push_back({ u"Sender DC"_q, QString::number(dc) });
+		rows.push_back({ Opal::Tr(u"Sender DC"_q), QString::number(dc) });
 	}
-	rows.push_back({ u"Date"_q, FormatDate(item->date()) });
+	rows.push_back({ Opal::Tr(u"Date"_q), FormatDate(item->date()) });
 	if (const auto edited = item->Get<HistoryMessageEdited>()) {
 		if (edited->date) {
-			rows.push_back({ u"Edited"_q, FormatDate(edited->date) });
+			rows.push_back({ Opal::Tr(u"Edited"_q), FormatDate(edited->date) });
 		}
 	}
 	if (const auto forwarded = item->Get<HistoryMessageForwarded>()) {
 		if (const auto original = forwarded->originalSender) {
-			rows.push_back({ u"Forwarded from"_q, original->name() });
-			rows.push_back({ u"Original sender ID"_q, PeerApiId(original) });
+			rows.push_back({ Opal::Tr(u"Forwarded from"_q), original->name() });
+			rows.push_back({ Opal::Tr(u"Original sender ID"_q), PeerApiId(original) });
 		}
 		if (forwarded->originalDate) {
 			rows.push_back({
-				u"Original date"_q,
+				Opal::Tr(u"Original date"_q),
 				FormatDate(forwarded->originalDate),
 			});
 		}
 	}
 	if (const auto views = item->viewsCount(); views > 0) {
-		rows.push_back({ u"Views"_q, QLocale().toString(views) });
+		rows.push_back({ Opal::Tr(u"Views"_q), QLocale().toString(views) });
 	}
 	if (const auto group = item->groupId()) {
-		rows.push_back({ u"Album ID"_q, QString::number(group.value) });
+		rows.push_back({ Opal::Tr(u"Album ID"_q), QString::number(group.value) });
 	}
 	if (const auto media = item->media()) {
 		if (const auto document = media->document()) {
-			rows.push_back({ u"File ID"_q, QString::number(document->id) });
+			rows.push_back({ Opal::Tr(u"File ID"_q), QString::number(document->id) });
 			if (!document->filename().isEmpty()) {
-				rows.push_back({ u"File name"_q, document->filename() });
+				rows.push_back({ Opal::Tr(u"File name"_q), document->filename() });
 			}
-			rows.push_back({ u"File type"_q, document->mimeString() });
+			rows.push_back({ Opal::Tr(u"File type"_q), document->mimeString() });
 			rows.push_back({
-				u"File size"_q,
+				Opal::Tr(u"File size"_q),
 				Ui::FormatSizeText(document->size),
 			});
 		} else if (const auto photo = media->photo()) {
-			rows.push_back({ u"Photo ID"_q, QString::number(photo->id) });
+			rows.push_back({ Opal::Tr(u"Photo ID"_q), QString::number(photo->id) });
 		}
 	}
 	if (IsDeleted(item)) {
-		rows.push_back({ u"Status"_q, u"Deleted"_q });
+		rows.push_back({ Opal::Tr(u"Status"_q), Opal::Tr(u"Deleted"_q) });
 	}
 
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Message details"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Message details"_q)));
 		box->setWidth(st::boxWideWidth);
 		auto copy = QStringList();
 		for (const auto &[title, value] : rows) {
@@ -477,9 +478,9 @@ void ShowMessageDetailsBox(
 			)->setSelectable(true);
 		}
 		const auto all = copy.join(QChar('\n'));
-		box->addButton(rpl::single(u"Copy"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Copy"_q)), [=] {
 			TextUtilities::SetClipboardText({ all });
-			controller->showToast(u"Details copied to clipboard."_q);
+			controller->showToast(Opal::Tr(u"Details copied to clipboard."_q));
 		});
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	}));
@@ -713,25 +714,25 @@ void SaveStickerAsPng(
 	}
 	const auto view = document->createMediaView();
 	if (!StickerReady(document, view)) {
-		controller->showToast(u"The sticker is still loading."_q);
+		controller->showToast(Opal::Tr(u"The sticker is still loading."_q));
 		return;
 	}
 	const auto image = StickerImage(document, view);
 	if (image.isNull()) {
-		controller->showToast(u"Could not read this sticker."_q);
+		controller->showToast(Opal::Tr(u"Could not read this sticker."_q));
 		return;
 	}
 	const auto name = u"sticker_%1.png"_q.arg(document->id);
 	FileDialog::GetWritePath(
 		controller->widget().get(),
-		u"Save sticker as PNG"_q,
-		u"PNG image (*.png)"_q,
+		Opal::Tr(u"Save sticker as PNG"_q),
+		Opal::Tr(u"PNG image (*.png)"_q),
 		name,
 		[=](QString &&result) {
 			if (image.save(result, "PNG")) {
-				controller->showToast(u"Sticker saved."_q);
+				controller->showToast(Opal::Tr(u"Sticker saved."_q));
 			} else {
-				controller->showToast(u"Could not write the file."_q);
+				controller->showToast(Opal::Tr(u"Could not write the file."_q));
 			}
 		});
 }
@@ -745,8 +746,8 @@ void SaveStickerPackAsZip(
 	}
 	FileDialog::GetWritePath(
 		nullptr,
-		u"Save sticker pack"_q,
-		u"Zip archive (*.zip)"_q,
+		Opal::Tr(u"Save sticker pack"_q),
+		Opal::Tr(u"Zip archive (*.zip)"_q),
 		SafeFileName(title) + u".zip"_q,
 		[=](QString &&path) {
 			struct State {
@@ -781,11 +782,11 @@ void SaveStickerPackAsZip(
 				const auto total = int(documents.size());
 				WritePackZip(path, images, [=](bool ok) {
 					show->showToast(!ok
-						? u"Could not write the archive."_q
+						? Opal::Tr(u"Could not write the archive."_q)
 						: (count < total)
-						? u"Saved %1 of %2 stickers; the rest didn't load."_q
+						? Opal::Tr(u"Saved %1 of %2 stickers; the rest didn't load."_q)
 							.arg(count).arg(total)
-						: u"Saved %1 stickers."_q.arg(count));
+						: Opal::Tr(u"Saved %1 stickers."_q).arg(count));
 				});
 				state->timeout.cancel();
 				// Let go of the state once out of its own callbacks.
@@ -806,7 +807,7 @@ void SaveStickerPackAsZip(
 				finish();
 			};
 			show->showToast(
-				u"Saving %1 stickers..."_q.arg(documents.size()));
+				Opal::Tr(u"Saving %1 stickers..."_q).arg(documents.size()));
 			state->timeout.setCallback(finish);
 			state->timeout.callOnce(90 * crl::time(1000));
 			show->session().downloaderTaskFinished(
@@ -826,61 +827,61 @@ void AddMessageMenuActions(
 		const auto edited = item->Get<HistoryMessageEdited>();
 		const auto currentDate = edited ? edited->date : item->date();
 		const auto current = item->originalText();
-		menu->addAction(u"Edit history"_q, [=] {
+		menu->addAction(Opal::Tr(u"Edit history"_q), [=] {
 			ShowEditHistoryBox(controller, entries, currentDate, current);
 		}, &st::menuIconInfo);
 	}
 	if (const auto text = item->originalText(); !text.text.isEmpty()) {
 		const auto markdown = ToMarkdown(text);
-		menu->addAction(u"Copy as Markdown"_q, [=] {
+		menu->addAction(Opal::Tr(u"Copy as Markdown"_q), [=] {
 			TextUtilities::SetClipboardText({ markdown });
-			controller->showToast(u"Copied as Markdown."_q);
+			controller->showToast(Opal::Tr(u"Copied as Markdown."_q));
 		}, &st::menuIconCopy);
 	}
 	if (item->isRegular()) {
 		const auto bookmarked = IsBookmarked(item);
 		menu->addAction(
-			bookmarked ? u"Remove bookmark"_q : u"Bookmark"_q,
+			bookmarked ? Opal::Tr(u"Remove bookmark"_q) : Opal::Tr(u"Bookmark"_q),
 			[=] {
 				ToggleBookmark(item);
 				controller->showToast(bookmarked
-					? u"Bookmark removed."_q
-					: u"Bookmarked. Find it in the main menu."_q);
+					? Opal::Tr(u"Bookmark removed."_q)
+					: Opal::Tr(u"Bookmarked. Find it in the main menu."_q));
 			},
 			bookmarked ? &st::menuIconUnfave : &st::menuIconFave);
 		const auto vaulted = IsInVault(item);
 		menu->addAction(
-			vaulted ? u"Remove from vault"_q : u"Save to vault"_q,
+			vaulted ? Opal::Tr(u"Remove from vault"_q) : Opal::Tr(u"Save to vault"_q),
 			[=] {
 				ToggleVault(item);
 				controller->showToast(vaulted
-					? u"Removed from the vault."_q
-					: u"Saved to the vault. A copy stays there, encrypted, "
-						"even if the message is deleted."_q);
+					? Opal::Tr(u"Removed from the vault."_q)
+					: Opal::Tr(u"Saved to the vault. A copy stays there, encrypted, "
+						"even if the message is deleted."_q));
 			},
 			&st::menuIconLock);
-		menu->addAction(u"Remind me"_q, [=] {
+		menu->addAction(Opal::Tr(u"Remind me"_q), [=] {
 			ShowReminderBox(controller, item);
 		}, &st::menuIconSchedule);
 	}
 	if (item->isRegular() && Enabled(Option::ShowIds)) {
 		const auto session = &item->history()->session();
 		const auto fullId = item->fullId();
-		menu->addAction(u"Message details"_q, [=] {
+		menu->addAction(Opal::Tr(u"Message details"_q), [=] {
 			if (const auto strong = session->data().message(fullId)) {
 				ShowMessageDetailsBox(controller, strong);
 			}
 		}, &st::menuIconInfo);
 		const auto id = QString::number(item->id.bare);
-		menu->addAction(u"Copy Message ID"_q, [=] {
+		menu->addAction(Opal::Tr(u"Copy Message ID"_q), [=] {
 			TextUtilities::SetClipboardText({ id });
-			controller->showToast(u"Message ID copied to clipboard."_q);
+			controller->showToast(Opal::Tr(u"Message ID copied to clipboard."_q));
 		}, &st::menuIconCopy);
 	}
 	if (const auto media = item->media(); media && !item->forbidsSaving()) {
 		const auto document = media->document();
 		if (document && document->sticker()) {
-			menu->addAction(u"Save sticker as PNG"_q, [=] {
+			menu->addAction(Opal::Tr(u"Save sticker as PNG"_q), [=] {
 				SaveStickerAsPng(controller, document);
 			}, &st::menuIconDownload);
 		}
@@ -891,7 +892,7 @@ void AddMessageMenuActions(
 	const auto session = &item->history()->session();
 	const auto fullId = item->fullId();
 	if (Enabled(Option::ShowSaveMessage) && !item->history()->peer->isSelf()) {
-		menu->addAction(u"Save to Saved Messages"_q, [=] {
+		menu->addAction(Opal::Tr(u"Save to Saved Messages"_q), [=] {
 			const auto strong = session->data().message(fullId);
 			if (!strong) {
 				return;
@@ -900,7 +901,7 @@ void AddMessageMenuActions(
 			session->api().forwardMessages(
 				{ .items = { strong } },
 				Api::SendAction(saved));
-			controller->showToast(u"Saved to Saved Messages."_q);
+			controller->showToast(Opal::Tr(u"Saved to Saved Messages."_q));
 		}, &st::menuIconSavedMessages);
 	}
 	const auto thread = item->topic()
@@ -908,7 +909,7 @@ void AddMessageMenuActions(
 		: static_cast<Data::Thread*>(item->history().get());
 	if (Enabled(Option::ShowRepeatMessage)
 		&& Data::CanSendAnything(thread)) {
-		menu->addAction(u"Repeat"_q, [=] {
+		menu->addAction(Opal::Tr(u"Repeat"_q), [=] {
 			const auto strong = session->data().message(fullId);
 			if (!strong) {
 				return;

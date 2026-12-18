@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/dialogs_widget.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_settings.h"
 #include "opal/opal_updater.h"
@@ -2646,7 +2647,7 @@ void Widget::checkUpdateStatus() {
 		}
 		_updateTelegram.create(
 			this,
-			opal ? u"Update Opal"_q : tr::lng_update_telegram(tr::now),
+			opal ? Opal::Tr(u"Update Opal"_q) : tr::lng_update_telegram(tr::now),
 			st::dialogsUpdateButton,
 			st::dialogsInstallUpdate,
 			st::dialogsInstallUpdateOver,

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "intro/intro_start.h"
+#include "opal/opal_lang.h"
 
 #include "intro/intro_phone.h"
 #include "core/version.h"
@@ -28,8 +29,8 @@ StartWidget::StartWidget(
 	setTitleText(rpl::single(AppDisplayName.utf16()));
 	// Opal is not the official app, so it says what it is instead.
 	setDescriptionText(rpl::single(
-		u"Telegram, with more privacy, speed and style.\n"
-		u"Unofficial, built on Telegram Desktop."_q));
+		Opal::Tr(u"Telegram, with more privacy, speed and style.\n"
+		u"Unofficial, built on Telegram Desktop."_q)));
 	show();
 }
 

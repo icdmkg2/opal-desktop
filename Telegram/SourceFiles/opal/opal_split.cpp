@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_split.h"
+#include "opal/opal_lang.h"
 
 #include "base/call_delayed.h"
 #include "core/application.h"
@@ -147,8 +148,8 @@ void SplitActiveChat(not_null<Window::SessionController*> controller) {
 		OpenInSplitView(controller, thread);
 	} else {
 		controller->showToast(
-			u"Open a chat first, then split it off to see it next to "
-				"another."_q);
+			Opal::Tr(u"Open a chat first, then split it off to see it next to "
+				"another."_q));
 	}
 }
 

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_vault.h"
+#include "opal/opal_lang.h"
 
 #include "base/unixtime.h"
 #include "data/data_media_types.h"
@@ -355,7 +356,7 @@ private:
 			: (entry.media + u": "_q + text);
 	}
 	if (text.isEmpty()) {
-		text = u"Message"_q;
+		text = Opal::Tr(u"Message"_q);
 	}
 	return (text.size() > kExcerpt)
 		? (text.left(kExcerpt - 1) + QChar(0x2026))
@@ -444,22 +445,22 @@ void ShowEntryBox(
 		const auto peer = entry.peer;
 		const auto msg = entry.msg;
 		const auto plain = entry.text;
-		box->addButton(rpl::single(u"Open in chat"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Open in chat"_q)), [=] {
 			box->closeBox();
 			controller->showPeerHistory(
 				DeserializePeerId(peer),
 				Window::SectionShow::Way::Forward,
 				MsgId(msg));
 		});
-		box->addLeftButton(rpl::single(u"Remove"_q), [=] {
+		box->addLeftButton(rpl::single(Opal::Tr(u"Remove"_q)), [=] {
 			Instance().remove(user, peer, msg);
 			box->closeBox();
 		});
 		if (!plain.text.isEmpty()) {
-			box->addButton(rpl::single(u"Copy"_q), [=] {
+			box->addButton(rpl::single(Opal::Tr(u"Copy"_q)), [=] {
 				TextUtilities::SetClipboardText(
 					TextForMimeData::Rich(TextWithEntities(plain)));
-				controller->showToast(u"Copied."_q);
+				controller->showToast(Opal::Tr(u"Copied."_q));
 			});
 		}
 	}));
@@ -500,10 +501,10 @@ void FillVault(
 			object_ptr<Ui::FlatLabel>(
 				list,
 				rpl::single(query.isEmpty()
-					? u"The vault is empty. Right-click a message and "
+					? Opal::Tr(u"The vault is empty. Right-click a message and "
 						"choose Save to vault. A copy is kept here, "
-						"encrypted, even if the message is deleted."_q
-					: u"Nothing in the vault matches."_q),
+						"encrypted, even if the message is deleted."_q)
+					: Opal::Tr(u"Nothing in the vault matches."_q)),
 				st::boxLabel),
 			st::boxRowPadding + QMargins(0, 12, 0, 12));
 	}
@@ -556,7 +557,7 @@ rpl::producer<> VaultChanges() {
 
 void ShowVaultBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Vault"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Vault"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setMaxHeight(st::boxMaxListHeight);
 		box->setNoContentMargin(true);
@@ -564,7 +565,7 @@ void ShowVaultBox(not_null<Window::SessionController*> controller) {
 			object_ptr<Ui::InputField>(
 				box,
 				st::defaultInputField,
-				rpl::single(u"Search the vault"_q)),
+				rpl::single(Opal::Tr(u"Search the vault"_q))),
 			st::boxRowPadding + QMargins(0, 8, 0, 8));
 		const auto list = box->addRow(
 			object_ptr<Ui::VerticalLayout>(box),

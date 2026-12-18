@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_iconpacks.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_settings.h"
 #include "ui/style/style_icon_override.h"
@@ -146,7 +147,7 @@ std::vector<IconPackInfo> IconPacks() {
 	for (const auto &folder : CustomFolders) {
 		result.push_back({
 			.title = folder,
-			.author = u"Custom pack"_q,
+			.author = Opal::Tr(u"Custom pack"_q),
 			.custom = true,
 		});
 	}
@@ -183,8 +184,8 @@ QString AddCustomIconPack(const QString &folder) {
 		{ u"menu_*.svg"_q },
 		QDir::Files);
 	if (files.isEmpty()) {
-		return u"No icons found. A pack is a folder of SVG files named "
-			"like the desktop icons, for example menu_copy.svg."_q;
+		return Opal::Tr(u"No icons found. A pack is a folder of SVG files named "
+			"like the desktop icons, for example menu_copy.svg."_q);
 	}
 	auto name = source.dirName();
 	if (name.isEmpty()) {
@@ -195,7 +196,7 @@ QString AddCustomIconPack(const QString &folder) {
 		target = CustomRoot() + name + u" %1"_q.arg(i);
 	}
 	if (!QDir().mkpath(target)) {
-		return u"Could not create the pack folder."_q;
+		return Opal::Tr(u"Could not create the pack folder."_q);
 	}
 	auto copied = 0;
 	for (const auto &file : files) {
@@ -205,7 +206,7 @@ QString AddCustomIconPack(const QString &folder) {
 	}
 	if (!copied) {
 		QDir(target).removeRecursively();
-		return u"Could not copy the icons."_q;
+		return Opal::Tr(u"Could not copy the icons."_q);
 	}
 	LoadCustom();
 	PacksChanges.fire({});

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_palette.h"
+#include "opal/opal_lang.h"
 
 #include <QtGui/QShortcut>
 
@@ -101,7 +102,7 @@ struct Item {
 }
 
 [[nodiscard]] QString OnOff(Option option) {
-	return Enabled(option) ? u"On"_q : u"Off"_q;
+	return Enabled(option) ? Opal::Tr(u"On"_q) : Opal::Tr(u"Off"_q);
 }
 
 [[nodiscard]] std::vector<Item> Actions(
@@ -111,7 +112,7 @@ struct Item {
 	const auto toggle = [&](QString title, Option option, QString keys) {
 		result.push_back({
 			.title = title,
-			.keywords = keys + u" toggle opal on off"_q,
+			.keywords = keys + Opal::Tr(u" toggle opal on off"_q),
 			.icon = &st::menuIconSettings,
 			.action = [=] {
 				SetEnabled(option, !Enabled(option));
@@ -122,72 +123,72 @@ struct Item {
 		});
 	};
 	result.push_back({
-		.title = u"Saved Messages"_q,
-		.keywords = u"saved favorites notes cloud"_q,
+		.title = Opal::Tr(u"Saved Messages"_q),
+		.keywords = Opal::Tr(u"saved favorites notes cloud"_q),
 		.icon = &st::menuIconSavedMessages,
 		.action = [=] { controller->showPeerHistory(session->user()); },
 	});
 	result.push_back({
-		.title = u"Bookmarks"_q,
-		.keywords = u"bookmark starred favorite"_q,
+		.title = Opal::Tr(u"Bookmarks"_q),
+		.keywords = Opal::Tr(u"bookmark starred favorite"_q),
 		.icon = &st::menuIconFave,
 		.action = [=] { ShowBookmarksBox(controller); },
 	});
 	result.push_back({
-		.title = u"Hidden chats"_q,
-		.keywords = u"hidden locked private secret"_q,
+		.title = Opal::Tr(u"Hidden chats"_q),
+		.keywords = Opal::Tr(u"hidden locked private secret"_q),
 		.icon = &st::menuIconLock,
 		.action = [=] { ShowHiddenChatsBox(controller); },
 	});
 	result.push_back({
-		.title = u"Folder presets"_q,
-		.keywords = u"folders filters unread bots groups channels"_q,
+		.title = Opal::Tr(u"Folder presets"_q),
+		.keywords = Opal::Tr(u"folders filters unread bots groups channels"_q),
 		.icon = &st::menuIconShowInFolder,
 		.action = [=] { ShowFolderPresetsBox(controller); },
 	});
 	if (const auto key = controller->activeChatCurrent(); key.peer()) {
 		const auto peer = key.peer();
 		result.push_back({
-			.title = u"Chat stats"_q,
+			.title = Opal::Tr(u"Chat stats"_q),
 			.subtitle = peer->name(),
-			.keywords = u"statistics count messages"_q,
+			.keywords = Opal::Tr(u"statistics count messages"_q),
 			.icon = &st::menuIconStats,
 			.action = [=] { ShowChatStatsBox(controller, peer); },
 		});
 		result.push_back({
-			.title = u"Deep stats"_q,
+			.title = Opal::Tr(u"Deep stats"_q),
 			.subtitle = peer->name(),
-			.keywords = u"statistics heatmap words senders reply time "
-				"analyze"_q,
+			.keywords = Opal::Tr(u"statistics heatmap words senders reply time "
+				"analyze"_q),
 			.icon = &st::menuIconStats,
 			.action = [=] { ShowDeepStatsBox(controller, peer); },
 		});
 		if (peer->canExportChatHistory()) {
 			result.push_back({
-				.title = u"Export this chat"_q,
-				.subtitle = peer->name() + u" · HTML or JSON"_q,
-				.keywords = u"export save backup html json archive download"_q,
+				.title = Opal::Tr(u"Export this chat"_q),
+				.subtitle = peer->name() + Opal::Tr(u" · HTML or JSON"_q),
+				.keywords = Opal::Tr(u"export save backup html json archive download"_q),
 				.icon = &st::menuIconExport,
 				.action = [=] { Core::App().exportManager().start(peer); },
 			});
 		}
 	}
 	result.push_back({
-		.title = u"Select chats..."_q,
-		.keywords = u"bulk many several multiple mute archive read folder "
-			"select chats"_q,
+		.title = Opal::Tr(u"Select chats..."_q),
+		.keywords = Opal::Tr(u"bulk many several multiple mute archive read folder "
+			"select chats"_q),
 		.icon = &st::menuIconSelect,
 		.action = [=] { ShowBulkChatsBox(controller); },
 	});
 	result.push_back({
-		.title = u"Vault"_q,
-		.keywords = u"vault saved encrypted kept messages"_q,
+		.title = Opal::Tr(u"Vault"_q),
+		.keywords = Opal::Tr(u"vault saved encrypted kept messages"_q),
 		.icon = &st::menuIconLock,
 		.action = [=] { ShowVaultBox(controller); },
 	});
 	result.push_back({
-		.title = u"Archived chats"_q,
-		.keywords = u"archive folder"_q,
+		.title = Opal::Tr(u"Archived chats"_q),
+		.keywords = Opal::Tr(u"archive folder"_q),
 		.icon = &st::menuIconArchive,
 		.action = [=] {
 			if (const auto folder = session->data().folderLoaded(
@@ -197,99 +198,99 @@ struct Item {
 		},
 	});
 	result.push_back({
-		.title = u"Contacts"_q,
-		.keywords = u"people friends"_q,
+		.title = Opal::Tr(u"Contacts"_q),
+		.keywords = Opal::Tr(u"people friends"_q),
 		.icon = &st::menuIconUserShow,
 		.action = [=] { controller->show(PrepareContactsBox(controller)); },
 	});
 	result.push_back({
-		.title = u"Calls"_q,
-		.keywords = u"phone recent"_q,
+		.title = Opal::Tr(u"Calls"_q),
+		.keywords = Opal::Tr(u"phone recent"_q),
 		.icon = &st::menuIconPhone,
 		.action = [=] { ::Calls::ShowCallsBox(controller); },
 	});
 	result.push_back({
-		.title = u"Settings"_q,
-		.keywords = u"preferences options"_q,
+		.title = Opal::Tr(u"Settings"_q),
+		.keywords = Opal::Tr(u"preferences options"_q),
 		.icon = &st::menuIconSettings,
 		.action = [=] { controller->showSettings(); },
 	});
 	result.push_back({
-		.title = u"Welcome tour"_q,
-		.keywords = u"welcome tour intro features what's new help opal"_q,
+		.title = Opal::Tr(u"Welcome tour"_q),
+		.keywords = Opal::Tr(u"welcome tour intro features what's new help opal"_q),
 		.icon = &st::menuIconFaq,
 		.action = [=] { ShowWelcome(controller); },
 	});
 	result.push_back({
-		.title = u"Opal news"_q,
-		.keywords = u"news announcements changelog posts updates opal"_q,
+		.title = Opal::Tr(u"Opal news"_q),
+		.keywords = Opal::Tr(u"news announcements changelog posts updates opal"_q),
 		.icon = &st::menuIconInfo,
 		.action = [=] { ShowAnnouncements(controller); },
 	});
 	result.push_back({
-		.title = u"What's new in Opal"_q,
-		.keywords = u"what's new whats new changes release notes update "
-			"changelog"_q,
+		.title = Opal::Tr(u"What's new in Opal"_q),
+		.keywords = Opal::Tr(u"what's new whats new changes release notes update "
+			"changelog"_q),
 		.icon = &st::menuIconInfo,
 		.action = [=] { ShowWhatsNew(controller); },
 	});
 	result.push_back({
-		.title = u"Search kept messages"_q,
-		.keywords = u"deleted edited history search find removed old"_q,
+		.title = Opal::Tr(u"Search kept messages"_q),
+		.keywords = Opal::Tr(u"deleted edited history search find removed old"_q),
 		.icon = &st::menuIconSearch,
 		.action = [=] { ShowKeptSearchBox(controller); },
 	});
 	result.push_back({
-		.title = u"Privacy screen"_q,
-		.keywords = u"hide blur streamer boss screen share cover"_q,
+		.title = Opal::Tr(u"Privacy screen"_q),
+		.keywords = Opal::Tr(u"hide blur streamer boss screen share cover"_q),
 		.icon = &st::menuIconSpoiler,
 		.action = [] { crl::on_main([] { ShowPrivacyScreen(); }); },
 	});
 	result.push_back({
-		.title = u"Panic: hide and lock"_q,
-		.keywords = u"panic boss hide lock tray passcode"_q,
+		.title = Opal::Tr(u"Panic: hide and lock"_q),
+		.keywords = Opal::Tr(u"panic boss hide lock tray passcode"_q),
 		.icon = &st::menuIconLock,
 		.action = [] { crl::on_main([] { PanicHide(); }); },
 	});
 	result.push_back({
-		.title = u"Theme store"_q,
-		.keywords = u"themes gallery colors look style opaltheme download"_q,
+		.title = Opal::Tr(u"Theme store"_q),
+		.keywords = Opal::Tr(u"themes gallery colors look style opaltheme download"_q),
 		.icon = &st::menuIconPalette,
 		.action = [=] { ShowThemeStoreBox(controller); },
 	});
 	result.push_back({
-		.title = u"Split view"_q,
-		.keywords = u"split side by side two chats window tile"_q,
+		.title = Opal::Tr(u"Split view"_q),
+		.keywords = Opal::Tr(u"split side by side two chats window tile"_q),
 		.icon = &st::menuIconNewWindow,
 		.action = [=] { SplitActiveChat(controller); },
 	});
 	result.push_back({
-		.title = u"Smart folders"_q,
-		.keywords = u"mentions unanswered reply bots unread filter folder"_q,
+		.title = Opal::Tr(u"Smart folders"_q),
+		.keywords = Opal::Tr(u"mentions unanswered reply bots unread filter folder"_q),
 		.icon = &st::menuIconMarkUnread,
 		.action = [=] { ShowSmartFoldersBox(controller); },
 	});
 	result.push_back({
-		.title = u"Recurring messages"_q,
-		.keywords = u"repeat schedule scheduled every weekly daily"_q,
+		.title = Opal::Tr(u"Recurring messages"_q),
+		.keywords = Opal::Tr(u"repeat schedule scheduled every weekly daily"_q),
 		.icon = &st::menuIconSchedule,
 		.action = [=] { ShowRecurringBox(controller); },
 	});
 	result.push_back({
-		.title = u"Check for updates"_q,
-		.keywords = u"update upgrade new version release download opal"_q,
+		.title = Opal::Tr(u"Check for updates"_q),
+		.keywords = Opal::Tr(u"update upgrade new version release download opal"_q),
 		.icon = &st::menuIconRestore,
 		.action = [=] { CheckForUpdates(controller); },
 	});
 	result.push_back({
-		.title = u"Opal Preferences"_q,
-		.keywords = u"opal settings ghost glass"_q,
+		.title = Opal::Tr(u"Opal Preferences"_q),
+		.keywords = Opal::Tr(u"opal settings ghost glass"_q),
 		.icon = &st::menuIconSettings,
 		.action = [=] { controller->showSettings(Settings::OpalId()); },
 	});
 	result.push_back({
-		.title = u"Night mode"_q,
-		.keywords = u"dark theme light toggle"_q,
+		.title = Opal::Tr(u"Night mode"_q),
+		.keywords = Opal::Tr(u"dark theme light toggle"_q),
 		.icon = &st::menuIconNightMode,
 		.action = [=] {
 			Window::Theme::ToggleNightModeWithConfirmation(
@@ -302,31 +303,31 @@ struct Item {
 		.kind = Kind::Toggle,
 		.on = Window::Theme::IsNightMode(),
 	});
-	toggle(u"Ghost: hide read receipts"_q, Option::GhostReadReceipts,
-		u"ghost read receipts privacy"_q);
-	toggle(u"Ghost: hide typing"_q, Option::GhostTyping,
-		u"ghost typing privacy"_q);
-	toggle(u"Ghost: stay offline"_q, Option::GhostOnline,
-		u"ghost online offline privacy"_q);
-	toggle(u"Glass effects"_q, Option::GlassEnabled,
-		u"glass blur frosted"_q);
-	toggle(u"Pure black (AMOLED)"_q, Option::AmoledBlack,
-		u"amoled black oled"_q);
-	toggle(u"Snow effect"_q, Option::SnowEffect, u"snow winter"_q);
-	toggle(u"Strip tracking from links"_q, Option::StripTracking,
-		u"links utm tracking privacy"_q);
-	toggle(u"Link previews off"_q, Option::NoLinkPreviews,
-		u"links preview web page"_q);
-	toggle(u"Chat tabs"_q, Option::ChatTabs, u"tabs navigation"_q);
-	toggle(u"Smooth scrolling"_q, Option::SmoothScrolling,
-		u"smooth scroll wheel mouse animation"_q);
-	toggle(u"Animated aurora"_q, Option::AnimatedAurora,
-		u"aurora wallpaper background animation"_q);
-	toggle(u"Text snippets"_q, Option::Snippets, u"snippets expand"_q);
-	toggle(u"Blur when unfocused"_q, Option::PrivacyBlur,
-		u"privacy streamer blur hide screen"_q);
-	toggle(u"Keyword alerts"_q, Option::KeywordAlerts,
-		u"keywords notify mentions muted alert"_q);
+	toggle(Opal::Tr(u"Ghost: hide read receipts"_q), Option::GhostReadReceipts,
+		Opal::Tr(u"ghost read receipts privacy"_q));
+	toggle(Opal::Tr(u"Ghost: hide typing"_q), Option::GhostTyping,
+		Opal::Tr(u"ghost typing privacy"_q));
+	toggle(Opal::Tr(u"Ghost: stay offline"_q), Option::GhostOnline,
+		Opal::Tr(u"ghost online offline privacy"_q));
+	toggle(Opal::Tr(u"Glass effects"_q), Option::GlassEnabled,
+		Opal::Tr(u"glass blur frosted"_q));
+	toggle(Opal::Tr(u"Pure black (AMOLED)"_q), Option::AmoledBlack,
+		Opal::Tr(u"amoled black oled"_q));
+	toggle(Opal::Tr(u"Snow effect"_q), Option::SnowEffect, Opal::Tr(u"snow winter"_q));
+	toggle(Opal::Tr(u"Strip tracking from links"_q), Option::StripTracking,
+		Opal::Tr(u"links utm tracking privacy"_q));
+	toggle(Opal::Tr(u"Link previews off"_q), Option::NoLinkPreviews,
+		Opal::Tr(u"links preview web page"_q));
+	toggle(Opal::Tr(u"Chat tabs"_q), Option::ChatTabs, Opal::Tr(u"tabs navigation"_q));
+	toggle(Opal::Tr(u"Smooth scrolling"_q), Option::SmoothScrolling,
+		Opal::Tr(u"smooth scroll wheel mouse animation"_q));
+	toggle(Opal::Tr(u"Animated aurora"_q), Option::AnimatedAurora,
+		Opal::Tr(u"aurora wallpaper background animation"_q));
+	toggle(Opal::Tr(u"Text snippets"_q), Option::Snippets, Opal::Tr(u"snippets expand"_q));
+	toggle(Opal::Tr(u"Blur when unfocused"_q), Option::PrivacyBlur,
+		Opal::Tr(u"privacy streamer blur hide screen"_q));
+	toggle(Opal::Tr(u"Keyword alerts"_q), Option::KeywordAlerts,
+		Opal::Tr(u"keywords notify mentions muted alert"_q));
 	return result;
 }
 
@@ -351,8 +352,8 @@ struct Item {
 	};
 	const auto count = int(ids.size());
 	const auto selected = (count == 1)
-		? u"1 selected message"_q
-		: u"%1 selected messages"_q.arg(count);
+		? Opal::Tr(u"1 selected message"_q)
+		: Opal::Tr(u"%1 selected messages"_q).arg(count);
 	const auto all = items();
 	if (all.empty()) {
 		return result;
@@ -365,14 +366,14 @@ struct Item {
 		result.push_back({
 			.title = std::move(title),
 			.subtitle = selected,
-			.keywords = keywords + u" message selected"_q,
+			.keywords = keywords + Opal::Tr(u" message selected"_q),
 			.icon = &icon,
 			.action = std::move(action),
 			.kind = Kind::Message,
 		});
 	};
 	if (ranges::all_of(all, &HistoryItem::allowsForward)) {
-		add(u"Forward to..."_q, u"forward send share"_q, st::menuIconForward,
+		add(Opal::Tr(u"Forward to..."_q), Opal::Tr(u"forward send share"_q), st::menuIconForward,
 			[=] {
 				Window::ShowForwardMessagesBox(
 					controller,
@@ -387,11 +388,11 @@ struct Item {
 	}
 	if (!markdown.isEmpty()) {
 		const auto joined = markdown.join(u"\n\n"_q);
-		add(u"Copy as Markdown"_q, u"copy markdown text clipboard"_q,
+		add(Opal::Tr(u"Copy as Markdown"_q), Opal::Tr(u"copy markdown text clipboard"_q),
 			st::menuIconCopy,
 			[=] {
 				TextUtilities::SetClipboardText({ joined });
-				controller->showToast(u"Copied as Markdown."_q);
+				controller->showToast(Opal::Tr(u"Copied as Markdown."_q));
 			});
 	}
 	if (count == 1) {
@@ -401,7 +402,7 @@ struct Item {
 			const auto peer = item->history()->peer;
 			const auto msgId = item->fullId().msg;
 			const auto restricted = item->forbidsForward();
-			add(u"Translate"_q, u"translate language"_q,
+			add(Opal::Tr(u"Translate"_q), Opal::Tr(u"translate language"_q),
 				st::menuIconTranslate,
 				[=] {
 					controller->show(Box(
@@ -414,7 +415,7 @@ struct Item {
 		}
 		if (item->hasDirectLink()) {
 			const auto id = item->fullId();
-			add(u"Copy message link"_q, u"link url copy share"_q,
+			add(Opal::Tr(u"Copy message link"_q), Opal::Tr(u"link url copy share"_q),
 				st::menuIconLink,
 				[=] {
 					HistoryView::CopyPostLink(
@@ -426,7 +427,7 @@ struct Item {
 	}
 	const auto regular = ranges::all_of(all, &HistoryItem::isRegular);
 	if (regular) {
-		add(u"Bookmark"_q, u"bookmark star favorite"_q, st::menuIconFave,
+		add(Opal::Tr(u"Bookmark"_q), Opal::Tr(u"bookmark star favorite"_q), st::menuIconFave,
 			[=] {
 				auto added = 0;
 				for (const auto &item : items()) {
@@ -436,10 +437,10 @@ struct Item {
 					}
 				}
 				controller->showToast(added
-					? u"Bookmarked %1."_q.arg(added)
-					: u"Already bookmarked."_q);
+					? Opal::Tr(u"Bookmarked %1."_q).arg(added)
+					: Opal::Tr(u"Already bookmarked."_q));
 			});
-		add(u"Save to vault"_q, u"vault keep encrypted save"_q,
+		add(Opal::Tr(u"Save to vault"_q), Opal::Tr(u"vault keep encrypted save"_q),
 			st::menuIconLock,
 			[=] {
 				auto added = 0;
@@ -450,8 +451,8 @@ struct Item {
 					}
 				}
 				controller->showToast(added
-					? u"Saved %1 to the vault."_q.arg(added)
-					: u"Already in the vault."_q);
+					? Opal::Tr(u"Saved %1 to the vault."_q).arg(added)
+					: Opal::Tr(u"Already in the vault."_q));
 			});
 	}
 	return result;
@@ -475,14 +476,14 @@ struct Item {
 				continue;
 			}
 			const auto kind = peer->isSelf()
-				? u"Your cloud storage"_q
+				? Opal::Tr(u"Your cloud storage"_q)
 				: peer->isBroadcast()
-				? u"Channel"_q
+				? Opal::Tr(u"Channel"_q)
 				: (peer->isChat() || peer->isMegagroup())
-				? u"Group"_q
+				? Opal::Tr(u"Group"_q)
 				: (peer->isUser() && peer->asUser()->isBot())
-				? u"Bot"_q
-				: u"Private chat"_q;
+				? Opal::Tr(u"Bot"_q)
+				: Opal::Tr(u"Private chat"_q);
 			result.push_back({
 				.title = name,
 				.subtitle = username.isEmpty()
@@ -526,10 +527,10 @@ struct Item {
 
 [[nodiscard]] QString SectionTitle(Kind kind, bool query) {
 	switch (kind) {
-	case Kind::Message: return u"SELECTED MESSAGES"_q;
-	case Kind::Chat: return query ? u"CHATS"_q : u"RECENT CHATS"_q;
+	case Kind::Message: return Opal::Tr(u"SELECTED MESSAGES"_q);
+	case Kind::Chat: return query ? u"CHATS"_q : Opal::Tr(u"RECENT CHATS"_q);
 	case Kind::Action: return u"ACTIONS"_q;
-	case Kind::Toggle: return u"QUICK TOGGLES"_q;
+	case Kind::Toggle: return Opal::Tr(u"QUICK TOGGLES"_q);
 	}
 	return QString();
 }
@@ -768,7 +769,7 @@ void List::paintEmpty(QPainter &p) {
 	p.drawText(
 		QRect(S(16), tileRect.bottom() + S(14), width() - S(32), title->height),
 		title->elided(
-			u"No results for \u201C"_q + query + u"\u201D"_q,
+			Opal::Tr(u"No results for \u201C"_q) + query + u"\u201D"_q,
 			width() - S(32)),
 		style::al_center);
 	const auto sub = ScaledFont(13, false);
@@ -780,7 +781,7 @@ void List::paintEmpty(QPainter &p) {
 			tileRect.bottom() + S(18) + title->height,
 			width() - S(32),
 			sub->height),
-		u"Try a chat name, @username or an action"_q,
+		Opal::Tr(u"Try a chat name, @username or an action"_q),
 		style::al_center);
 }
 
@@ -983,7 +984,7 @@ not_null<Ui::InputField*> AddSearchBar(not_null<Ui::GenericBox*> box) {
 	const auto field = Ui::CreateChild<Ui::InputField>(
 		bar,
 		SearchFieldStyle(),
-		rpl::single(u"Search chats and actions\u2026"_q));
+		rpl::single(Opal::Tr(u"Search chats and actions\u2026"_q)));
 	const auto focused = bar->lifetime().make_state<bool>(true);
 	field->focusedChanges() | rpl::on_next([=](bool value) {
 		*focused = value;

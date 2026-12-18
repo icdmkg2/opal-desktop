@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_peer_menu.h"
+#include "opal/opal_lang.h"
 #include "opal/opal_media_download.h"
 #include "opal/opal_admin.h"
 #include "opal/opal_chat_tools.h"
@@ -639,9 +640,9 @@ void Filler::addCopyId() {
 	}
 	const auto id = Opal::PeerApiId(_peer);
 	const auto controller = _controller;
-	_addAction(u"Copy ID"_q, [=] {
+	_addAction(Opal::Tr(u"Copy ID"_q), [=] {
 		TextUtilities::SetClipboardText({ id });
-		controller->showToast(u"ID copied to clipboard."_q);
+		controller->showToast(Opal::Tr(u"ID copied to clipboard."_q));
 	}, &st::menuIconCopy);
 }
 
@@ -866,7 +867,7 @@ void Filler::addNewWindow(bool addSeparator) {
 		}
 	}, &st::menuIconNewWindow);
 	if (!peer->isForum() || _topic) {
-		_addAction(u"Open in split view"_q, [=] {
+		_addAction(Opal::Tr(u"Open in split view"_q), [=] {
 			if (const auto strong = weak.get()) {
 				Opal::OpenInSplitView(controller, strong);
 			}
@@ -2000,21 +2001,21 @@ void Filler::fillContextMenuActions() {
 		const auto controller = _controller;
 		const auto peer = _peer;
 		_addAction(Opal::IsChatHidden(peer)
-			? u"Unhide chat"_q
-			: u"Hide chat"_q, [=] {
+			? Opal::Tr(u"Unhide chat"_q)
+			: Opal::Tr(u"Hide chat"_q), [=] {
 			Opal::ToggleChatHidden(controller, peer);
 		}, &st::menuIconArchive);
 		_addAction(Opal::IsChatLocked(peer)
-			? u"Remove chat lock"_q
-			: u"Lock chat"_q, [=] {
+			? Opal::Tr(u"Remove chat lock"_q)
+			: Opal::Tr(u"Lock chat"_q), [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
 		if (Opal::IsGhostChat(peer->id)) {
-			_addAction(u"Ghost mode here…"_q, [=] {
+			_addAction(Opal::Tr(u"Ghost mode here…"_q), [=] {
 				Opal::ShowGhostChatBox(controller, peer);
 			}, &st::menuIconStealth);
 		} else {
-			_addAction(u"Ghost mode in this chat"_q, [=] {
+			_addAction(Opal::Tr(u"Ghost mode in this chat"_q), [=] {
 				Opal::ToggleGhostChat(controller, peer);
 			}, &st::menuIconStealth);
 		}
@@ -2023,8 +2024,8 @@ void Filler::fillContextMenuActions() {
 			|| Opal::Enabled(Opal::Option::GhostStories)
 			|| Opal::IsGhostException(peer->id)) {
 			_addAction(Opal::IsGhostException(peer->id)
-				? u"Ghost this chat again"_q
-				: u"Never ghost this chat"_q, [=] {
+				? Opal::Tr(u"Ghost this chat again"_q)
+				: Opal::Tr(u"Never ghost this chat"_q), [=] {
 				Opal::ToggleGhostException(controller, peer);
 			}, &st::menuIconStealth);
 		}
@@ -2079,21 +2080,21 @@ void Filler::fillHistoryActions() {
 	if (_peer->allowsForwarding() && !_thread->asTopic()) {
 		const auto controller = _controller;
 		const auto peer = _peer;
-		_addAction(u"Download all media"_q, [=] {
+		_addAction(Opal::Tr(u"Download all media"_q), [=] {
 			Opal::DownloadAllMedia(controller, peer);
 		}, &st::menuIconDownload);
 	}
 	if (!_thread->asTopic()) {
 		const auto controller = _controller;
 		const auto peer = _peer;
-		_addAction(u"Chat stats"_q, [=] {
+		_addAction(Opal::Tr(u"Chat stats"_q), [=] {
 			Opal::ShowChatStatsBox(controller, peer);
 		}, &st::menuIconStats);
 	}
 	if (!_thread->asTopic()) {
 		const auto controller = _controller;
 		const auto peer = _peer;
-		_addAction(u"Jump to first message"_q, [=] {
+		_addAction(Opal::Tr(u"Jump to first message"_q), [=] {
 			// Opal: message ids start at 1, the list loads around the
 			// oldest message that still exists.
 			controller->showPeerHistory(
@@ -2106,21 +2107,21 @@ void Filler::fillHistoryActions() {
 		const auto controller = _controller;
 		const auto peer = _peer;
 		_addAction(Opal::IsChatHidden(peer)
-			? u"Unhide chat"_q
-			: u"Hide chat"_q, [=] {
+			? Opal::Tr(u"Unhide chat"_q)
+			: Opal::Tr(u"Hide chat"_q), [=] {
 			Opal::ToggleChatHidden(controller, peer);
 		}, &st::menuIconArchive);
 		_addAction(Opal::IsChatLocked(peer)
-			? u"Remove chat lock"_q
-			: u"Lock chat"_q, [=] {
+			? Opal::Tr(u"Remove chat lock"_q)
+			: Opal::Tr(u"Lock chat"_q), [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
 		if (Opal::IsGhostChat(peer->id)) {
-			_addAction(u"Ghost mode here…"_q, [=] {
+			_addAction(Opal::Tr(u"Ghost mode here…"_q), [=] {
 				Opal::ShowGhostChatBox(controller, peer);
 			}, &st::menuIconStealth);
 		} else {
-			_addAction(u"Ghost mode in this chat"_q, [=] {
+			_addAction(Opal::Tr(u"Ghost mode in this chat"_q), [=] {
 				Opal::ToggleGhostChat(controller, peer);
 			}, &st::menuIconStealth);
 		}
@@ -2129,8 +2130,8 @@ void Filler::fillHistoryActions() {
 			|| Opal::Enabled(Opal::Option::GhostStories)
 			|| Opal::IsGhostException(peer->id)) {
 			_addAction(Opal::IsGhostException(peer->id)
-				? u"Ghost this chat again"_q
-				: u"Never ghost this chat"_q, [=] {
+				? Opal::Tr(u"Ghost this chat again"_q)
+				: Opal::Tr(u"Never ghost this chat"_q), [=] {
 				Opal::ToggleGhostException(controller, peer);
 			}, &st::menuIconStealth);
 		}

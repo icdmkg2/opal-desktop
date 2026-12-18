@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/sticker_set_box.h"
+#include "opal/opal_lang.h"
 #include "opal/opal_history.h"
 
 #include "api/api_common.h"
@@ -1106,7 +1107,7 @@ void StickerSetBox::updateButtons() {
 					copyLink,
 					&st::menuIconCopy);
 				if (type == Data::StickersType::Stickers) {
-					raw->addAction(u"Save as PNGs (zip)"_q, [=] {
+					raw->addAction(Opal::Tr(u"Save as PNGs (zip)"_q), [=] {
 						Opal::SaveStickerPackAsZip(
 							_show,
 							_inner->opalTitle(),

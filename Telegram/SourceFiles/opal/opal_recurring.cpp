@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_recurring.h"
+#include "opal/opal_lang.h"
 
 #include "api/api_common.h"
 #include "apiwrap.h"
@@ -105,20 +106,20 @@ void WriteRules(const std::vector<Rule> &rules) {
 
 [[nodiscard]] QString PeriodText(TimeId period) {
 	switch (period) {
-	case kDay: return u"Every day"_q;
-	case 7 * kDay: return u"Every week"_q;
-	case 14 * kDay: return u"Every 2 weeks"_q;
-	case 30 * kDay: return u"Every month"_q;
-	case 91 * kDay: return u"Every 3 months"_q;
-	case 182 * kDay: return u"Every 6 months"_q;
-	case 365 * kDay: return u"Every year"_q;
+	case kDay: return Opal::Tr(u"Every day"_q);
+	case 7 * kDay: return Opal::Tr(u"Every week"_q);
+	case 14 * kDay: return Opal::Tr(u"Every 2 weeks"_q);
+	case 30 * kDay: return Opal::Tr(u"Every month"_q);
+	case 91 * kDay: return Opal::Tr(u"Every 3 months"_q);
+	case 182 * kDay: return Opal::Tr(u"Every 6 months"_q);
+	case 365 * kDay: return Opal::Tr(u"Every year"_q);
 	}
 	if (period % kDay == 0) {
-		return u"Every %1 days"_q.arg(period / kDay);
+		return Opal::Tr(u"Every %1 days"_q).arg(period / kDay);
 	} else if (period % 60 == 0) {
-		return u"Every %1 minutes"_q.arg(period / 60);
+		return Opal::Tr(u"Every %1 minutes"_q).arg(period / 60);
 	}
-	return u"Every %1 seconds"_q.arg(period);
+	return Opal::Tr(u"Every %1 seconds"_q).arg(period);
 }
 
 void SendCopy(
@@ -198,12 +199,12 @@ void FillRules(
 		object_ptr<Ui::FlatLabel>(
 			list,
 			rpl::single(mine.empty()
-				? u"No recurring messages yet. Schedule a message, pick "
+				? Opal::Tr(u"No recurring messages yet. Schedule a message, pick "
 					"Repeat in the schedule box, and Opal keeps it "
-					"going."_q
-				: u"Opal keeps the next copies of these scheduled, so "
+					"going."_q)
+				: Opal::Tr(u"Opal keeps the next copies of these scheduled, so "
 					"they are sent even while Opal is closed. Click one "
-					"to stop it."_q),
+					"to stop it."_q)),
 			st::boxDividerLabel),
 		st::boxRowPadding + QMargins(0, 12, 0, 8));
 	for (const auto &rule : mine) {
@@ -214,9 +215,9 @@ void FillRules(
 			preview = preview.mid(0, 40) + QChar(0x2026);
 		}
 		const auto title = (!peer
-			? u"Chat"_q
+			? Opal::Tr(u"Chat"_q)
 			: peer->isSelf()
-			? u"Saved Messages"_q
+			? Opal::Tr(u"Saved Messages"_q)
 			: peer->name())
 			+ u" \u00B7 "_q
 			+ PeriodText(rule.period)
@@ -229,9 +230,9 @@ void FillRules(
 		const auto id = rule.id;
 		button->setClickedCallback([=] {
 			controller->show(Ui::MakeConfirmBox({
-				.text = u"Stop this recurring message? Copies that are "
+				.text = Opal::Tr(u"Stop this recurring message? Copies that are "
 					"already scheduled stay in the chat's scheduled "
-					"messages, where you can delete them."_q,
+					"messages, where you can delete them."_q),
 				.confirmed = [=](Fn<void()> close) {
 					auto rules = ReadRules();
 					rules.erase(
@@ -240,7 +241,7 @@ void FillRules(
 					WriteRules(rules);
 					close();
 				},
-				.confirmText = u"Stop"_q,
+				.confirmText = Opal::Tr(u"Stop"_q),
 				.confirmStyle = &st::attentionBoxButton,
 			}));
 		});
@@ -302,7 +303,7 @@ int RecurringCount(not_null<Window::SessionController*> controller) {
 
 void ShowRecurringBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Recurring messages"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Recurring messages"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->setNoContentMargin(true);
 		const auto list = box->addRow(

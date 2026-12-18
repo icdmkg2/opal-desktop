@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_backup.h"
+#include "opal/opal_lang.h"
 
 #include "base/unixtime.h"
 #include "core/file_utilities.h"
@@ -61,8 +62,8 @@ constexpr auto kMinPassword = 6;
 }
 
 [[nodiscard]] QString FileFilter() {
-	return u"Opal backup (*.opalbackup);;Opal preferences (*.json);;"
-		"All files (*.*)"_q;
+	return Opal::Tr(u"Opal backup (*.opalbackup);;Opal preferences (*.json);;"
+		"All files (*.*)"_q);
 }
 
 } // namespace
@@ -154,9 +155,9 @@ void AskBackupPassword(
 			}, field->lifetime());
 			return field;
 		};
-		const auto first = addPassword(u"Backup password"_q);
+		const auto first = addPassword(Opal::Tr(u"Backup password"_q));
 		const auto second = confirm
-			? addPassword(u"Repeat the password"_q)
+			? addPassword(Opal::Tr(u"Repeat the password"_q))
 			: nullptr;
 		const auto submit = [=] {
 			const auto password = first->getLastText();
@@ -184,7 +185,7 @@ void AskBackupPassword(
 				submit);
 		}
 		box->setFocusCallback([=] { first->setFocusFast(); });
-		box->addButton(rpl::single(u"Continue"_q), submit);
+		box->addButton(rpl::single(Opal::Tr(u"Continue"_q)), submit);
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 	}));
 }
@@ -230,7 +231,7 @@ void ExportBackupToFile(not_null<Window::SessionController*> controller) {
 		}
 		FileDialog::GetWritePath(
 			strong->widget().get(),
-			u"Save Opal backup"_q,
+			Opal::Tr(u"Save Opal backup"_q),
 			FileFilter(),
 			u"opal-backup.opalbackup"_q,
 			[=](QString &&path) {
@@ -240,33 +241,33 @@ void ExportBackupToFile(not_null<Window::SessionController*> controller) {
 					&& file.commit();
 				if (const auto strong = weak.get()) {
 					strong->showToast(!ok
-						? u"Could not write the file."_q
+						? Opal::Tr(u"Could not write the file."_q)
 						: encrypted
-						? u"Backup saved, locked with your password."_q
-						: u"Backup saved."_q);
+						? Opal::Tr(u"Backup saved, locked with your password."_q)
+						: Opal::Tr(u"Backup saved."_q));
 				}
 			});
 	};
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Save a backup"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Save a backup"_q)));
 		box->setWidth(st::boxWideWidth);
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			rpl::single(u"Opal preferences, colors, snippets, bookmarks, "
+			rpl::single(Opal::Tr(u"Opal preferences, colors, snippets, bookmarks, "
 				"folders and ghost chats in one file. Chat lock codes are "
-				"never included."_q),
+				"never included."_q)),
 			st::boxLabel));
 		const auto vault = box->addRow(object_ptr<Ui::Checkbox>(
 			box,
-			u"Include the vault (%1 messages)"_q.arg(VaultCount()),
+			Opal::Tr(u"Include the vault (%1 messages)"_q).arg(VaultCount()),
 			true,
 			st::defaultBoxCheckbox));
 		const auto lock = box->addRow(object_ptr<Ui::Checkbox>(
 			box,
-			u"Lock the file with a password"_q,
+			Opal::Tr(u"Lock the file with a password"_q),
 			true,
 			st::defaultBoxCheckbox));
-		box->addButton(rpl::single(u"Save"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Save"_q)), [=] {
 			const auto bytes = BuildBackup({ .vault = vault->checked() });
 			const auto encrypt = lock->checked();
 			box->closeBox();
@@ -280,16 +281,16 @@ void ExportBackupToFile(not_null<Window::SessionController*> controller) {
 			}
 			AskBackupPassword(
 				strong,
-				u"Backup password"_q,
-				u"The file is encrypted with this password. Without it "
-					"the backup can't be opened, so keep it safe."_q,
+				Opal::Tr(u"Backup password"_q),
+				Opal::Tr(u"The file is encrypted with this password. Without it "
+					"the backup can't be opened, so keep it safe."_q),
 				true,
 				[=](QString password) {
 					SealBackupAsync(password, bytes, [=](QByteArray sealed) {
 						if (sealed.isEmpty()) {
 							if (const auto strong = weak.get()) {
 								strong->showToast(
-									u"Could not encrypt the backup."_q);
+									Opal::Tr(u"Could not encrypt the backup."_q));
 							}
 							return;
 						}
@@ -306,13 +307,13 @@ void ImportBackupFromFile(not_null<Window::SessionController*> controller) {
 	const auto finish = [=](const QByteArray &plain) {
 		if (const auto strong = weak.get()) {
 			strong->showToast((RestoreBackup(plain) == RestoreResult::Done)
-				? u"Backup restored."_q
-				: u"This file is not an Opal backup."_q);
+				? Opal::Tr(u"Backup restored."_q)
+				: Opal::Tr(u"This file is not an Opal backup."_q));
 		}
 	};
 	FileDialog::GetOpenPath(
 		controller->widget().get(),
-		u"Restore Opal backup"_q,
+		Opal::Tr(u"Restore Opal backup"_q),
 		FileFilter(),
 		[=](FileDialog::OpenResult &&result) {
 			auto bytes = result.remoteContent;
@@ -332,9 +333,9 @@ void ImportBackupFromFile(not_null<Window::SessionController*> controller) {
 			}
 			AskBackupPassword(
 				strong,
-				u"Backup password"_q,
-				u"This backup is locked. Enter the password it was saved "
-					"with."_q,
+				Opal::Tr(u"Backup password"_q),
+				Opal::Tr(u"This backup is locked. Enter the password it was saved "
+					"with."_q),
 				false,
 				[=](QString password) {
 					OpenBackupAsync(password, bytes, [=](
@@ -343,7 +344,7 @@ void ImportBackupFromFile(not_null<Window::SessionController*> controller) {
 							finish(*plain);
 						} else if (const auto strong = weak.get()) {
 							strong->showToast(
-								u"Wrong password, or the file is damaged."_q);
+								Opal::Tr(u"Wrong password, or the file is damaged."_q));
 						}
 					});
 				});

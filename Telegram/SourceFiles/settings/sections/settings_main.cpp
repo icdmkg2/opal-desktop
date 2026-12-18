@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_main.h"
+#include "opal/opal_lang.h"
 
 #include "opal/opal_settings.h"
 
@@ -368,7 +369,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	const auto showOther = builder.showOther();
 
 	const auto opal = builder.addButton({
-		.title = rpl::single(u"Opal Preferences"_q),
+		.title = rpl::single(Opal::Tr(u"Opal Preferences"_q)),
 		.st = &st::settingsButton,
 		.onClick = [=] { showOther(OpalId()); },
 		.keywords = { u"opal"_q, u"ghost"_q, u"appearance"_q },

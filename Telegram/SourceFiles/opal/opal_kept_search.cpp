@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_history.h"
+#include "opal/opal_lang.h"
 #include "opal/opal_settings.h"
 
 #include "base/unixtime.h"
@@ -61,17 +62,17 @@ struct Found {
 		if (record.deleted) {
 			texts.emplace_back(
 				record.text.text.isEmpty() ? record.media : record.text.text,
-				u"Deleted"_q);
+				Opal::Tr(u"Deleted"_q));
 		} else {
 			const auto item = session->data().message(
 				PeerId(record.peer),
 				MsgId(record.msg));
 			if (item) {
-				texts.emplace_back(item->originalText().text, u"Edited, now"_q);
+				texts.emplace_back(item->originalText().text, Opal::Tr(u"Edited, now"_q));
 			}
 		}
 		for (const auto &entry : record.edits) {
-			texts.emplace_back(entry.text.text, u"Edited, before"_q);
+			texts.emplace_back(entry.text.text, Opal::Tr(u"Edited, before"_q));
 		}
 		for (const auto &[text, kind] : texts) {
 			const auto position = words.isEmpty()
@@ -101,7 +102,7 @@ void ShowKeptRecordBox(
 		not_null<Window::SessionController*> controller,
 		KeptRecord record) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Deleted message"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Deleted message"_q)));
 		box->setWidth(st::boxWideWidth);
 		const auto date = [](TimeId value) {
 			return langDateTimeFull(base::unixtime::parse(value));
@@ -124,12 +125,12 @@ void ShowKeptRecordBox(
 		const auto label = box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
 			rpl::single(record.text.empty()
-				? TextWithEntities{ u"(no text)"_q }
+				? TextWithEntities{ Opal::Tr(u"(no text)"_q) }
 				: record.text),
 			st::boxLabel));
 		label->setSelectable(true);
 		const auto session = &controller->session();
-		box->addButton(rpl::single(u"Open chat"_q), [=] {
+		box->addButton(rpl::single(Opal::Tr(u"Open chat"_q)), [=] {
 			const auto history = session->data().historyLoaded(
 				PeerId(record.peer));
 			box->closeBox();
@@ -190,12 +191,12 @@ private:
 
 void ShowKeptSearchBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Search kept messages"_q));
+		box->setTitle(rpl::single(Opal::Tr(u"Search kept messages"_q)));
 		box->setWidth(st::boxWideWidth);
 		const auto field = box->addRow(object_ptr<Ui::InputField>(
 			box,
 			st::defaultInputField,
-			rpl::single(u"Text in deleted or edited messages"_q)));
+			rpl::single(Opal::Tr(u"Text in deleted or edited messages"_q))));
 		const auto status = box->addRow(
 			object_ptr<Ui::FlatLabel>(box, QString(), st::boxDividerLabel),
 			st::boxRowPadding + QMargins(0, 8, 0, 4));
@@ -211,13 +212,13 @@ void ShowKeptSearchBox(not_null<Window::SessionController*> controller) {
 			const auto found = Search(session, query);
 			status->setText(found.empty()
 				? (query.trimmed().isEmpty()
-					? u"Nothing kept yet. Deleted messages and old texts of "
-						"edited ones are kept from chats Opal has loaded."_q
-					: u"No kept message has this text."_q)
+					? Opal::Tr(u"Nothing kept yet. Deleted messages and old texts of "
+						"edited ones are kept from chats Opal has loaded."_q)
+					: Opal::Tr(u"No kept message has this text."_q))
 				: Enabled(Option::KeepOnDisk)
-				? u"Saved on this computer, so they survive a restart."_q
-				: u"Kept while Opal runs; they are gone after a "
-					"restart."_q);
+				? Opal::Tr(u"Saved on this computer, so they survive a restart."_q)
+				: Opal::Tr(u"Kept while Opal runs; they are gone after a "
+					"restart."_q));
 			for (const auto &entry : found) {
 				const auto row = list->add(object_ptr<FoundRow>(list, entry));
 				const auto record = entry.record;
