@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_colors.h"
 #include "opal/opal_lang.h"
 
+#include "ui/color_contrast.h"
 #include "ui/style/style_palette_colorizer.h"
 #include "window/themes/window_theme.h"
 
@@ -246,6 +247,23 @@ void Apply() {
 		FixText(desired, "msgOutDateFg", *out, light, dark);
 		FixText(desired, "msgOutServiceFg", *out, light, dark);
 	}
+	// Check the final palette, including accent changes and cached themes.
+	const auto ensureStatusContrast = [&](const char *icon, const char *bg) {
+		const auto i = Position(icon);
+		const auto j = Position(bg);
+		if (i < 0 || j < 0) {
+			return;
+		}
+		const auto &background = desired[j];
+		const auto visible = Mix(background, desired[i], desired[i].alphaF());
+		if (Ui::CountContrast(visible, background) < 3.) {
+			desired[i] = (Ui::CountContrast(light, background)
+				> Ui::CountContrast(dark, background)) ? light : dark;
+		}
+	};
+	ensureStatusContrast("historyOutIconFg", "msgOutBg");
+	ensureStatusContrast("historyOutIconFgSelected", "msgOutBgSelected");
+	ensureStatusContrast("historySendingOutIconFg", "msgOutBg");
 	if (const auto in = slots[int(ColorSlot::InBubble)]) {
 		SetDesired(desired, "msgInBg", *in);
 		SetDesired(desired, "msgInBgSelected", Shade(*in, 0.12));
