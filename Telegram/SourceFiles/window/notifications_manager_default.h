@@ -33,6 +33,11 @@ class Notification;
 class HideAllButton;
 } // namespace internal
 
+// Shared by the live flyout and the corner chooser in Settings.
+void PaintNotificationPanel(QPainter &p, QRect rect, bool over = false);
+[[nodiscard]] int NotificationTitleTop(int lines);
+[[nodiscard]] QColor NotificationPreviewColor();
+
 class Manager;
 std::unique_ptr<Manager> Create(System *system);
 
@@ -164,7 +169,7 @@ protected:
 	void hideStop();
 	QPoint computePosition(int height) const;
 
-	virtual void updateGeometry(int x, int y, int width, int height);
+	void updateGeometry(int x, int y, int width, int height);
 
 protected:
 	[[nodiscard]] not_null<Manager*> manager() const {
@@ -187,15 +192,6 @@ private:
 	Direction _direction;
 	anim::value _shift;
 	Ui::Animations::Basic _shiftAnimation;
-
-};
-
-class Background : public Ui::RpWidget {
-public:
-	Background(QWidget *parent);
-
-protected:
-	void paintEvent(QPaintEvent *e) override;
 
 };
 
@@ -263,7 +259,6 @@ private:
 	void showReplyField();
 	void sendReply();
 	void changeHeight(int newHeight);
-	void updateGeometry(int x, int y, int width, int height) override;
 	void actionsOpacityCallback();
 	void repaintText();
 	void paintTitle(Painter &p);
@@ -302,14 +297,13 @@ private:
 	object_ptr<Ui::IconButton> _close;
 	object_ptr<Ui::RoundButton> _reply;
 	std::vector<object_ptr<Ui::RoundButton>> _reactions;
-	object_ptr<Background> _background = { nullptr };
 	object_ptr<Ui::InputField> _replyArea = { nullptr };
 	object_ptr<Ui::IconButton> _replySend = { nullptr };
 	bool _waitingForInput = true;
 
 	QTimer _hideTimer;
 
-	int _replyPadding = 0;
+	bool _showBadge = false;
 
 	bool _userpicLoaded = false;
 

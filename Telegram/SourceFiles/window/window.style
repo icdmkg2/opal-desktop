@@ -47,13 +47,16 @@ columnMaximalWidthThird: 392px;
 
 adaptiveChatWideWidth: 880px;
 
-notifyBorder: windowShadowFgFallback;
-notifyBorderWidth: 1px;
+notifyInset: 4px;
+notifyRadius: 18px;
+notifyPadding: 16px;
+notifyBadgeSize: 18px;
+notifyBadgeOutline: 2px;
 notifySlowHide: 4000;
-notifyPhotoSize: 62px;
+notifyPhotoSize: 48px;
 notifyMacPhotoSize: 64px;
-notifyPhotoPos: point(9px, 9px);
-notifyClosePos: point(1px, 2px);
+notifyPhotoPos: point(20px, 20px);
+notifyClosePos: point(10px, 9px);
 notifyClose: IconButton {
 	width: 30px;
 	height: 30px;
@@ -67,20 +70,34 @@ notifyClose: IconButton {
 	rippleAreaSize: 20px;
 	ripple: defaultRippleAnimationBgOver;
 }
-notifyItemTop: 12px;
+notifyTextSkip: 4px;
 notifyTextLeft: 12px;
-notifyTextTop: 7px;
 notifyWaitLongHide: 3000;
 notifyFastAnim: 150;
-notifyWidth: 320px;
-notifyMinHeight: 80px;
-notifyDeltaX: 6px;
-notifyDeltaY: 7px;
-notifyActionsDuration: 200;
+notifyWidth: 360px;
+notifyMinHeight: 88px;
+notifyDeltaX: 10px;
+notifyDeltaY: 4px;
+notifyActionsDuration: 150;
+notifyActionSkip: 6px;
+notifyActionBottom: 14px;
+notifyHideAllHeight: 42px;
 
-notifyHideAllHeight: 36px;
-
+notifyReplyButton: RoundButton(defaultActiveButton) {
+	width: -30px;
+	height: 30px;
+	textTop: 6px;
+	fullRadius: true;
+}
+notifyReactionButton: RoundButton(defaultLightButton) {
+	width: 30px;
+	height: 30px;
+	fullRadius: true;
+	textBg: windowBgOver;
+}
 notifyReplyArea: InputField(defaultInputField) {
+	textBg: transparent;
+	textBgActive: transparent;
 	style: defaultTextStyle;
 	textMargins: margins(8px, 8px, 8px, 6px);
 	heightMin: 36px;
@@ -102,7 +119,6 @@ notifySendReply: IconButton {
 	iconOver: historySendIconOver;
 	iconPosition: point(6px, 6px);
 }
-notifyFadeRight: icon {{ "fade_horizontal", notificationBg }};
 
 titleUnreadCounterTop: 6px;
 
