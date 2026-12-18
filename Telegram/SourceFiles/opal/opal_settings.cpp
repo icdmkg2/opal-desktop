@@ -51,7 +51,7 @@ struct NumberEntry {
 	Range range;
 };
 
-const auto kOptions = std::array<OptionEntry, 64>{ {
+const auto kOptions = std::array<OptionEntry, 65>{ {
 	{ Option::GhostReadReceipts, u"ghost_read_receipts"_q },
 	{ Option::GhostTyping, u"ghost_typing"_q },
 	{ Option::GhostOnline, u"ghost_online"_q },
@@ -116,6 +116,7 @@ const auto kOptions = std::array<OptionEntry, 64>{ {
 	{ Option::SmoothScrolling, u"smooth_scrolling"_q, true },
 	{ Option::NightSchedule, u"night_schedule"_q, false },
 	{ Option::CompactDensity, u"compact_density"_q, false },
+	{ Option::LocalFolderTags, u"local_folder_tags"_q, false },
 } };
 
 const auto kNumbers = std::array<NumberEntry, 16>{ {

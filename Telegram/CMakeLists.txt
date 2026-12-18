@@ -2243,6 +2243,8 @@ PRIVATE
     opal/opal_welcome.h
     opal/opal_chat_lock.cpp
     opal/opal_chat_lock.h
+    opal/opal_folder_tags.cpp
+    opal/opal_folder_tags.h
     opal/opal_ghost.cpp
     opal/opal_ghost.h
     opal/opal_chat_tabs.cpp
