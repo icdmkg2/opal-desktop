@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/filters/edit_filter_chats_preview.h"
 #include "boxes/filters/edit_filter_links.h"
 #include "boxes/premium_limits_box.h"
+#include "opal/opal_folder_tags.h"
 #include "boxes/premium_preview_box.h"
 #include "chat_helpers/emoji_suggestions_widget.h"
 #include "chat_helpers/message_field.h"
@@ -862,7 +863,9 @@ void EditFilterBox(
 			anim::type::instant);
 
 		const auto &padding = st::defaultSubsectionTitlePadding;
-		const auto isPremium = session->premium();
+		// Opal: with local folder tags the colors work without Premium.
+		const auto isPremium = session->premium()
+			|| Opal::LocalFolderTags();
 		const auto titleWrap = colors->add(
 			object_ptr<Ui::FixedHeightWidget>(
 				colors,
@@ -994,7 +997,7 @@ void EditFilterBox(
 				}
 				state->colorIndex = now;
 			});
-			if (!session->premium()) {
+			if (!isPremium) {
 				button->setClickedCallback([w = window] {
 					ShowPremiumPreviewToBuy(w, PremiumFeature::FilterTags);
 				});
@@ -1016,7 +1019,7 @@ void EditFilterBox(
 			icon->resize(side, side);
 			icon->paintRequest() | rpl::on_next([=] {
 				auto p = QPainter(icon);
-				(session->premium()
+				(isPremium
 					? st::windowFilterSmallRemove.icon
 					: st::historySendDisabledIcon).paintInCenter(
 						p,
@@ -1056,9 +1059,14 @@ void EditFilterBox(
 		const auto colorIndex = (rawColorIndex >= kNoTag
 			? std::nullopt
 			: std::make_optional(rawColorIndex));
-		return rules.withTitle(
-			{ std::move(title), staticTitle }
-		).withColorIndex(colorIndex);
+		const auto titled = rules.withTitle(
+			{ std::move(title), staticTitle });
+		const auto session = &window->session();
+		return (!session->premium() && Opal::LocalFolderTags())
+			? titled.withLocalColorIndex(
+				colorIndex,
+				session->userId().bare)
+			: titled.withColorIndex(colorIndex);
 	};
 
 	Ui::AddSubsectionTitle(

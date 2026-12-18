@@ -73,6 +73,12 @@ public:
 	[[nodiscard]] ChatFilter withId(FilterId id) const;
 	[[nodiscard]] ChatFilter withTitle(ChatFilterTitle title) const;
 	[[nodiscard]] ChatFilter withColorIndex(std::optional<uint8>) const;
+	// Opal: a folder tag color kept on this PC only (no Premium needed).
+	// It is never sent to the server; tl() saves it for `ownerUserId`.
+	[[nodiscard]] ChatFilter withLocalColorIndex(
+		std::optional<uint8> colorIndex,
+		uint64 ownerUserId) const;
+	[[nodiscard]] bool colorLocal() const;
 	[[nodiscard]] ChatFilter withChatlist(
 		bool chatlist,
 		bool hasMyLinks) const;
@@ -109,6 +115,7 @@ private:
 	std::vector<not_null<History*>> _pinned;
 	base::flat_set<not_null<History*>> _never;
 	Flags _flags;
+	uint64 _colorLocalOwner = 0;
 
 };
 

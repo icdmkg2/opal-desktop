@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_unread_things.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "opal/opal_folder_tags.h"
 #include "ui/chat/more_chats_bar.h"
 #include "ui/ui_utility.h"
 
@@ -203,6 +204,19 @@ ChatFilter ChatFilter::withColorIndex(std::optional<uint8> c) const {
 	return result;
 }
 
+ChatFilter ChatFilter::withLocalColorIndex(
+		std::optional<uint8> colorIndex,
+		uint64 ownerUserId) const {
+	auto result = *this;
+	result._colorIndex = colorIndex;
+	result._colorLocalOwner = ownerUserId;
+	return result;
+}
+
+bool ChatFilter::colorLocal() const {
+	return (_colorLocalOwner != 0);
+}
+
 ChatFilter ChatFilter::withChatlist(bool chatlist, bool hasMyLinks) const {
 	auto result = *this;
 	result._flags &= Flag::RulesMask;
@@ -226,6 +240,16 @@ ChatFilter ChatFilter::withoutAlways(not_null<History*> history) const {
 }
 
 MTPDialogFilter ChatFilter::tl(FilterId replaceId) const {
+	// Opal: local tag colors stay on this PC and out of the request.
+	if (_colorLocalOwner) {
+		Opal::SetLocalFolderColor(
+			_colorLocalOwner,
+			replaceId ? replaceId : _id,
+			_colorIndex);
+	}
+	const auto colorIndex = _colorLocalOwner
+		? std::optional<uint8>()
+		: _colorIndex;
 	auto always = _always;
 	auto pinned = QVector<MTPInputPeer>();
 	pinned.reserve(_pinned.size());
@@ -247,20 +271,20 @@ MTPDialogFilter ChatFilter::tl(FilterId replaceId) const {
 	if (_flags & Flag::Chatlist) {
 		using TLFlag = MTPDdialogFilterChatlist::Flag;
 		const auto flags = TLFlag::f_emoticon
-			| (_colorIndex ? TLFlag::f_color : TLFlag(0))
+			| (colorIndex ? TLFlag::f_color : TLFlag(0))
 			| (staticTitle() ? TLFlag::f_title_noanimate : TLFlag(0));
 		return MTP_dialogFilterChatlist(
 			MTP_flags(flags),
 			MTP_int(replaceId ? replaceId : _id),
 			std::move(title),
 			MTP_string(_iconEmoji),
-			MTP_int(_colorIndex.value_or(0)),
+			MTP_int(colorIndex.value_or(0)),
 			MTP_vector<MTPInputPeer>(pinned),
 			MTP_vector<MTPInputPeer>(include));
 	}
 	using TLFlag = MTPDdialogFilter::Flag;
 	const auto flags = TLFlag::f_emoticon
-		| (_colorIndex ? TLFlag::f_color : TLFlag(0))
+		| (colorIndex ? TLFlag::f_color : TLFlag(0))
 		| (staticTitle() ? TLFlag::f_title_noanimate : TLFlag(0))
 		| ((_flags & Flag::Contacts) ? TLFlag::f_contacts : TLFlag(0))
 		| ((_flags & Flag::NonContacts) ? TLFlag::f_non_contacts : TLFlag(0))
@@ -282,7 +306,7 @@ MTPDialogFilter ChatFilter::tl(FilterId replaceId) const {
 		MTP_int(replaceId ? replaceId : _id),
 		std::move(title),
 		MTP_string(_iconEmoji),
-		MTP_int(_colorIndex.value_or(0)),
+		MTP_int(colorIndex.value_or(0)),
 		MTP_vector<MTPInputPeer>(pinned),
 		MTP_vector<MTPInputPeer>(include),
 		MTP_vector<MTPInputPeer>(never));
@@ -392,6 +416,13 @@ ChatFilters::ChatFilters(not_null<Session*> owner)
 , _moreChatsTimer([=] { checkLoadMoreChatsLists(); }) {
 	_list.emplace_back();
 	crl::on_main(&owner->session(), [=] { load(); });
+
+	// Opal: local folder tags turned on or off: reparse to add or drop
+	// the colors kept on this PC.
+	Opal::LocalFolderTagsValue(
+	) | rpl::skip(1) | rpl::on_next([=] {
+		reload();
+	}, owner->session().lifetime());
 }
 
 ChatFilters::~ChatFilters() = default;
@@ -460,15 +491,19 @@ void ChatFilters::load(bool force) {
 }
 
 bool ChatFilters::tagsEnabled() const {
-	return _tagsEnabled.current();
+	return _tagsEnabled.current() || Opal::LocalFolderTags();
 }
 
 rpl::producer<bool> ChatFilters::tagsEnabledValue() const {
-	return _tagsEnabled.value();
+	return rpl::combine(
+		_tagsEnabled.value(),
+		Opal::LocalFolderTagsValue()
+	) | rpl::map(rpl::mappers::_1 || rpl::mappers::_2)
+		| rpl::distinct_until_changed();
 }
 
 rpl::producer<bool> ChatFilters::tagsEnabledChanges() const {
-	return _tagsEnabled.changes();
+	return tagsEnabledValue() | rpl::skip(1);
 }
 
 void ChatFilters::requestToggleTags(bool value, Fn<void()> fail) {
@@ -492,7 +527,9 @@ void ChatFilters::received(const QVector<MTPDialogFilter> &list) {
 	auto position = 0;
 	auto changed = false;
 	for (const auto &filter : list) {
-		auto parsed = ChatFilter::FromTL(filter, _owner);
+		auto parsed = Opal::WithLocalFolderColor(
+			ChatFilter::FromTL(filter, _owner),
+			_owner->session().userId().bare);
 		const auto b = begin(_list) + position;
 		const auto e = end(_list);
 		const auto i = ranges::find(b, e, parsed.id(), &ChatFilter::id);
@@ -527,7 +564,9 @@ void ChatFilters::received(const QVector<MTPDialogFilter> &list) {
 void ChatFilters::apply(const MTPUpdate &update) {
 	update.match([&](const MTPDupdateDialogFilter &data) {
 		if (const auto filter = data.vfilter()) {
-			set(ChatFilter::FromTL(*filter, _owner));
+			set(Opal::WithLocalFolderColor(
+				ChatFilter::FromTL(*filter, _owner),
+				_owner->session().userId().bare));
 		} else {
 			remove(data.vid().v);
 		}

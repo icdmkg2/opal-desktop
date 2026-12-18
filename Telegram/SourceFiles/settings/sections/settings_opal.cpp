@@ -2207,6 +2207,17 @@ void SetupTools(
 		"reply, bots and unread chats. Ctrl+K searches chats and actions "
 		"from anywhere."_q));
 
+	AddToggle(
+		container,
+		Opal::Tr(u"Folder tags without Premium"_q),
+		Option::LocalFolderTags,
+		st::menuIconTagFilter);
+	AddAbout(
+		container,
+		Opal::Tr(u"Shows folder tags under chat names and lets you pick a tag "
+		"color in each folder's settings. The colors are kept on this PC "
+		"only, so other devices don't see them."_q));
+
 	AddSection(container, Opal::Tr(u"Translation"_q));
 	AddToggle(
 		container,

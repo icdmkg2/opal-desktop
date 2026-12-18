@@ -74,6 +74,7 @@ enum class Option {
 	SmoothScrolling,
 	NightSchedule,
 	CompactDensity,
+	LocalFolderTags,
 };
 
 enum class Number {

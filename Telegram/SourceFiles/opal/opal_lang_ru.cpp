@@ -2443,6 +2443,12 @@ void FillRussian(QHash<QString, QString> &map) {
 	map.insert(
 		u"what's new whats new changes release notes update changelog"_q,
 		u"what's new whats new changes release notes update changelog что нового изменения обновление"_q);
+	map.insert(
+		u"Folder tags without Premium"_q,
+		u"Теги папок без Premium"_q);
+	map.insert(
+		u"Shows folder tags under chat names and lets you pick a tag color in each folder's settings. The colors are kept on this PC only, so other devices don't see them."_q,
+		u"Показывает теги папок под названиями чатов и позволяет выбрать цвет тега в настройках каждой папки. Цвета хранятся только на этом ПК, другие устройства их не видят."_q);
 }
 
 } // namespace Opal::details
