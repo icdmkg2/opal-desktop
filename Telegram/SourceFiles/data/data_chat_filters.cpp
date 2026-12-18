@@ -415,14 +415,13 @@ ChatFilters::ChatFilters(not_null<Session*> owner)
 : _owner(owner)
 , _moreChatsTimer([=] { checkLoadMoreChatsLists(); }) {
 	_list.emplace_back();
-	crl::on_main(&owner->session(), [=] { load(); });
-
-	// Opal: local folder tags turned on or off: reparse to add or drop
-	// the colors kept on this PC.
-	Opal::LocalFolderTagsValue(
-	) | rpl::skip(1) | rpl::on_next([=] {
-		reload();
-	}, owner->session().lifetime());
+	crl::on_main(&owner->session(), [=] {
+		Opal::LocalFolderTagsValue(
+		) | rpl::skip(1) | rpl::on_next([=] {
+			reload();
+		}, owner->session().lifetime());
+		load();
+	});
 }
 
 ChatFilters::~ChatFilters() = default;
