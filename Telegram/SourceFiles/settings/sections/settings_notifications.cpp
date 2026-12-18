@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/themes/window_theme.h"
 #include "window/notifications_manager.h"
+#include "window/notifications_manager_default.h"
 #include "window/section_widget.h"
 #include "window/window_session_controller.h"
 
@@ -420,12 +421,16 @@ void NotificationsCount::prepareNotificationSampleSmall() {
 		QSize(width, height) * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	sampleImage.setDevicePixelRatio(style::DevicePixelRatio());
-	sampleImage.fill(st::notificationBg->c);
+	sampleImage.fill(Qt::transparent);
 	{
 		Painter p(&sampleImage);
 		auto hq = PainterHighQualityEnabler(p);
 
 		p.setPen(Qt::NoPen);
+
+		const auto radius = height / 4;
+		p.setBrush(st::notificationBg);
+		p.drawRoundedRect(QRect(0, 0, width, height), radius, radius);
 
 		auto padding = height / 8;
 		auto userpicSize = height - 2 * padding;
@@ -473,31 +478,34 @@ void NotificationsCount::prepareNotificationSampleLarge() {
 		h * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	sampleImage.setDevicePixelRatio(style::DevicePixelRatio());
-	sampleImage.fill(st::notificationBg->c);
+	sampleImage.fill(Qt::transparent);
 	{
 		Painter p(&sampleImage);
-		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(st::notifyBorderWidth, h - st::notifyBorderWidth, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
-
+		using namespace Window::Notifications::Default;
+		PaintNotificationPanel(p, QRect(0, 0, w, h));
 		prepareNotificationSampleUserpic();
-		p.drawPixmap(st::notifyPhotoPos.x(), st::notifyPhotoPos.y(), _notificationSampleUserpic);
+		p.drawPixmapLeft(st::notifyPhotoPos, w, _notificationSampleUserpic);
 
-		int itemWidth = w - st::notifyPhotoPos.x() - st::notifyPhotoSize - st::notifyTextLeft - st::notifyClosePos.x() - st::notifyClose.width;
-
-		auto rectForName = style::rtlrect(st::notifyPhotoPos.x() + st::notifyPhotoSize + st::notifyTextLeft, st::notifyTextTop, itemWidth, st::msgNameFont->height, w);
-
-		auto notifyText = st::dialogsTextFont->elided(tr::lng_notification_sample(tr::now), itemWidth);
-		p.setFont(st::dialogsTextFont);
-		p.setPen(st::dialogsTextFgService);
-		p.drawText(st::notifyPhotoPos.x() + st::notifyPhotoSize + st::notifyTextLeft, st::notifyItemTop + st::msgNameFont->height + st::dialogsTextFont->ascent, notifyText);
-
+		const auto left = st::notifyPhotoPos.x() + st::notifyPhotoSize
+			+ st::notifyTextLeft;
+		const auto top = NotificationTitleTop(1);
+		const auto titleWidth = w - left - st::notifyClosePos.x()
+			- st::notifyClose.width;
 		p.setPen(st::dialogsNameFg);
-		p.setFont(st::msgNameFont);
+		p.setFont(st::semiboldFont);
+		p.drawTextLeft(left, top, w, st::semiboldFont->elided(
+			AppDisplayName.utf16(),
+			titleWidth));
 
-		auto notifyTitle = st::msgNameFont->elided(AppDisplayName.utf16(), rectForName.width());
-		p.drawText(rectForName.left(), rectForName.top() + st::msgNameFont->ascent, notifyTitle);
+		p.setFont(st::dialogsTextFont);
+		p.setPen(NotificationPreviewColor());
+		p.drawTextLeft(
+			left,
+			top + st::semiboldFont->height + st::notifyTextSkip,
+			w,
+			st::dialogsTextFont->elided(
+				tr::lng_notification_sample(tr::now),
+				w - left - st::notifyPhotoPos.x()));
 
 		st::notifyClose.icon.paint(p, w - st::notifyClosePos.x() - st::notifyClose.width + st::notifyClose.iconPosition.x(), st::notifyClosePos.y() + st::notifyClose.iconPosition.y(), w);
 	}
@@ -651,7 +659,7 @@ NotificationsCount::SampleWidget::SampleWidget(
 		| Qt::Tool);
 	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
 	setAttribute(Qt::WA_TransparentForMouseEvents);
-	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_TranslucentBackground);
 
 	setWindowOpacity(0.);
 	show();
