@@ -13,6 +13,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Platform {
 
+inline constexpr auto kInstallerOptionsFile = "opal-install.ini";
+
+void SyncInstalledAutostart();
+
 inline bool CheckAppTranslocation() {
 	return true;
 }

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "platform/win/windows_app_user_model_id.h"
 
+#include "platform/win/specific_win.h"
 #include "platform/win/windows_dlls.h"
 #include "platform/win/windows_toast_activator.h"
 #include "base/platform/win/base_windows_winrt.h"
@@ -30,6 +31,12 @@ const WCHAR AppUserModelIdBase[] = L"Opal.OpalDesktop.Store";
 #else // OS_WIN_STORE
 const WCHAR AppUserModelIdBase[] = L"Opal.OpalDesktop";
 #endif // OS_WIN_STORE
+
+#ifndef OS_WIN_STORE
+[[nodiscard]] QString InstallerOptionsPath() {
+	return cExeDir() + QLatin1String(kInstallerOptionsFile);
+}
+#endif // !OS_WIN_STORE
 
 [[nodiscard]] QString PinnedIconsPath() {
 	WCHAR wstrPath[kMaxFileLen] = {};
@@ -366,6 +373,17 @@ bool ValidateShortcut() {
 			return true;
 		}
 
+#ifndef OS_WIN_STORE
+		const auto options = QDir::toNativeSeparators(
+			InstallerOptionsPath()).toStdWString();
+		if (!GetPrivateProfileIntW(
+			L"Integration",
+			L"StartMenuShortcut",
+			1,
+			options.c_str())) {
+			return false;
+		}
+#endif // !OS_WIN_STORE
 		path += u"Opal.lnk"_q;
 		if (validateShortcutAt(path)) {
 			return true;
@@ -475,6 +493,9 @@ const std::wstring &Id() {
 #ifdef OS_WIN_STORE
 		return true;
 #else // OS_WIN_STORE
+		if (QFile::exists(InstallerOptionsPath())) {
+			return true;
+		}
 		CheckingInstalled = true;
 		const auto guard = gsl::finally([] {
 			CheckingInstalled = false;

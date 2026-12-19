@@ -30,6 +30,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/crash_reports.h"
 #include "core/version.h"
 
+#include <QtCore/QFileInfo>
 #include <QtCore/QOperatingSystemVersion>
 #include <QtWidgets/QApplication>
 #include <QtGui/QDesktopServices>
@@ -434,6 +435,25 @@ std::optional<bool> IsDarkMode() {
 
 bool AutostartSupported() {
 	return true;
+}
+
+void SyncInstalledAutostart() {
+#ifndef OS_WIN_STORE
+	if (!QFile::exists(cExeDir() + QLatin1String(kInstallerOptionsFile))) {
+		return;
+	}
+	PWSTR folder = nullptr;
+	if (FAILED(SHGetKnownFolderPath(FOLDERID_Startup, 0, nullptr, &folder))) {
+		return;
+	}
+	const auto guard = gsl::finally([&] { CoTaskMemFree(folder); });
+	const auto target = QFileInfo(
+		QString::fromWCharArray(folder) + u"/Opal.lnk"_q
+	).symLinkTarget();
+	const auto executable = AppUserModelId::MyExecutablePathId();
+	cSetAutoStart(executable && (AppUserModelId::GetUniqueFileId(
+		QDir::toNativeSeparators(target).toStdWString().c_str()) == executable));
+#endif // !OS_WIN_STORE
 }
 
 void AutostartRequestStateFromSystem(Fn<void(bool)> callback) {

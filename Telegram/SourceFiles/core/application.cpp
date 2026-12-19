@@ -342,6 +342,10 @@ void Application::run() {
 		Platform::NewVersionLaunched(old);
 	}
 
+#ifdef Q_OS_WIN
+	Platform::SyncInstalledAutostart();
+#endif // Q_OS_WIN
+
 	if (cAutoStart() && !Platform::AutostartSupported()) {
 		cSetAutoStart(false);
 	}
