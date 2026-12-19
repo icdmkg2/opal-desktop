@@ -38,18 +38,24 @@ LicenseFile={#SourcePath}..\..\LICENSE
 Compression=lzma2/max
 SolidCompression=yes
 DisableStartupPrompt=yes
+ShowLanguageDialog=no
 PrivilegesRequired=lowest
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoProductName={#MyAppName}
 CloseApplications=force
 DisableDirPage=no
 DisableProgramGroupPage=yes
-WizardStyle=modern
+DisableWelcomePage=no
+WizardStyle=modern dynamic
+WizardImageFile=..\Resources\art\opal_setup_wizard.png
+WizardSmallImageFile=..\Resources\art\logo_256_no_margin.png
+RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -69,7 +75,9 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppShortName}}"; Filename: "{uninstallex
 Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppShortName}}"; Flags: nowait postinstall
+; Silent updates launch directly after successful installation.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "{code:UpdateLaunchArgs}"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent runasoriginaluser
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppShortName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\log*.txt"
@@ -79,3 +87,15 @@ Type: filesandordirs; Name: "{app}\tcache"
 Type: filesandordirs; Name: "{app}\tdumps"
 Type: filesandordirs; Name: "{app}\modules"
 Type: dirifempty; Name: "{app}"
+
+[Code]
+function UpdateLaunchArgs(Param: String): String;
+var
+  ProfileDir: String;
+begin
+  ProfileDir := ExpandConstant('{param:OPALWORKDIR|}');
+  if ProfileDir = '' then
+    Result := ''
+  else
+    Result := '-workdir ' + AddQuotes(ProfileDir);
+end;

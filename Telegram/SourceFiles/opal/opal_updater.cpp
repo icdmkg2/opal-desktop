@@ -324,6 +324,8 @@ void UpdateBox(
 			u"/SUPPRESSMSGBOXES"_q,
 			u"/NOCANCEL"_q,
 			u"/DIR="_q + dir,
+			u"/OPALWORKDIR="_q + QDir::toNativeSeparators(
+				QDir(cWorkingDir()).absolutePath()),
 		});
 		if (!started) {
 			fail(Opal::Tr(u"Could not start the installer."_q));
