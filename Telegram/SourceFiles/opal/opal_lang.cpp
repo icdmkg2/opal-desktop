@@ -32,9 +32,14 @@ QString Tr(const QString &english) {
 	if (!IsRussian(lang.id()) && !IsRussian(lang.baseId())) {
 		return english;
 	}
+	const auto translated = RussianTranslation(english);
+	return translated.isEmpty() ? english : translated;
+}
+
+QString RussianTranslation(const QString &english) {
 	const auto &map = Russian();
 	const auto i = map.constFind(english);
-	return (i != map.cend()) ? i.value() : english;
+	return (i != map.cend()) ? i.value() : QString();
 }
 
 } // namespace Opal

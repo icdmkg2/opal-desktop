@@ -14,6 +14,12 @@ namespace Opal::details {
 void FillRussian(QHash<QString, QString> &map) {
 	map.reserve(814);
 	map.insert(
+		u"Search Opal Preferences"_q,
+		u"Поиск в настройках Opal"_q);
+	map.insert(
+		u"No matching Opal settings"_q,
+		u"Подходящие настройки не найдены"_q);
+	map.insert(
 		u"Chat list and tabs"_q,
 		u"Список чатов и вкладки"_q);
 	map.insert(

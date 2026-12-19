@@ -15,6 +15,7 @@ namespace Opal {
 // Call it at use time, not in static initializers: the language pack is
 // not loaded yet then.
 [[nodiscard]] QString Tr(const QString &english);
+[[nodiscard]] QString RussianTranslation(const QString &english);
 
 namespace details {
 void FillRussian(QHash<QString, QString> &map);

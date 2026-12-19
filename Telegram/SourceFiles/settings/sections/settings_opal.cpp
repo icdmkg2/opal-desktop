@@ -45,8 +45,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/generic_box.h"
 #include "ui/widgets/fields/input_field.h"
 #include "lang/lang_keys.h"
+#include "lang/lang_instance.h"
+
+#include "lang_auto_counts.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
+#include "ui/search_field_controller.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
@@ -452,11 +456,13 @@ void AddPageHero(
 		not_null<Ui::VerticalLayout*> container,
 		const QString &text,
 		const style::icon &icon) {
-	return AddButtonWithIcon(
+	const auto button = AddButtonWithIcon(
 		container,
 		rpl::single(text),
 		st::settingsButton,
 		{ &icon });
+	button->setObjectName(text);
+	return button;
 }
 
 [[nodiscard]] not_null<Ui::SettingsButton*> AddLabeledRow(
@@ -464,12 +470,14 @@ void AddPageHero(
 		const QString &text,
 		rpl::producer<QString> label,
 		const style::icon &icon) {
-	return AddButtonWithLabel(
+	const auto button = AddButtonWithLabel(
 		container,
 		rpl::single(text),
 		std::move(label),
 		st::settingsButton,
 		{ &icon });
+	button->setObjectName(text);
+	return button;
 }
 
 void AddToggle(
@@ -512,7 +520,7 @@ void AddSection(
 		not_null<Ui::VerticalLayout*> container,
 		const QString &title) {
 	Ui::AddSkip(container);
-	Ui::AddSubsectionTitle(container, rpl::single(title));
+	Ui::AddSubsectionTitle(container, rpl::single(title))->setObjectName(title);
 }
 
 void AddSlider(
@@ -523,7 +531,7 @@ void AddSlider(
 		Fn<QString(int)> format) {
 	const auto range = ::Opal::NumberRange(number);
 	const auto count = (range.max - range.min) / step + 1;
-	Ui::AddSubsectionTitle(container, rpl::single(title));
+	Ui::AddSubsectionTitle(container, rpl::single(title))->setObjectName(title);
 	auto made = MakeSliderWithLabel(
 		container,
 		st::settingsScale,
@@ -1005,6 +1013,7 @@ void AddFontButton(
 		std::move(label),
 		st::settingsButton,
 		{ &st::menuIconFont });
+	button->setObjectName(tr::lng_settings_font_family(tr::now));
 	const auto themeLifetime = container->lifetime().make_state<
 		rpl::lifetime
 	>();
@@ -2188,12 +2197,14 @@ void SetupHistory(
 	)->setClickedCallback([=] {
 		::Opal::ShowKeptSearchBox(controller);
 	});
-	AddButtonWithIcon(
+	const auto action = AddButtonWithIcon(
 		container,
 		rpl::single(Opal::Tr(u"Clear kept messages"_q)),
 		st::settingsAttentionButtonWithIcon,
 		{ &st::menuIconDeleteAttention }
-	)->setClickedCallback([=] {
+	);
+	action->setObjectName(Opal::Tr(u"Clear kept messages"_q));
+	action->setClickedCallback([=] {
 		const auto count = ::Opal::KeptCount();
 		controller->show(Ui::MakeConfirmBox({
 			.text = count
@@ -2281,12 +2292,14 @@ void SetupUpdates(
 	)->setClickedCallback([=] {
 		::Opal::ImportBackupFromFile(controller);
 	});
-	AddButtonWithIcon(
+	const auto action = AddButtonWithIcon(
 		container,
 		rpl::single(Opal::Tr(u"Reset Opal preferences"_q)),
 		st::settingsAttentionButtonWithIcon,
 		{ &st::menuIconRestoreAttention }
-	)->setClickedCallback([=] {
+	);
+	action->setObjectName(Opal::Tr(u"Reset Opal preferences"_q));
+	action->setClickedCallback([=] {
 		controller->show(Ui::MakeConfirmBox({
 			.text = Opal::Tr(u"Reset all Opal preferences to their defaults? "
 				"Telegram settings are not affected."_q),
@@ -2371,11 +2384,25 @@ class OpalPage : public Section<OpalPage<kCategory>> {
 public:
 	OpalPage(
 			QWidget *parent,
-			not_null<Window::SessionController*> controller)
+			not_null<Window::SessionController*> controller,
+			const QString &target = {})
 	: Section<OpalPage<kCategory>>(parent, controller) {
 		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 		SetupCategory(kCategory, content, controller);
 		Ui::ResizeFitChild(this, content);
+		if (!target.isEmpty()) {
+			const auto widget = content->findChild<QWidget*>(target);
+			if (widget) {
+				const auto guarded = QPointer<QWidget>(widget);
+				this->showFinishes() | rpl::take(1) | rpl::on_next([=] {
+					InvokeQueued(this, [=] {
+						if (guarded && guarded->isVisible()) {
+							HighlightWidget(guarded.data());
+						}
+					});
+				}, this->lifetime());
+			}
+		}
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
@@ -2384,23 +2411,310 @@ public:
 
 };
 
-[[nodiscard]] Type PageId(Category category) {
+template <Category kCategory>
+struct OpalSearchPageFactory final : AbstractSectionFactory {
+	explicit OpalSearchPageFactory(QString target)
+	: target(std::move(target)) {
+	}
+
+	object_ptr<AbstractSection> create(
+			not_null<QWidget*> parent,
+			not_null<Window::SessionController*> controller,
+			not_null<Ui::ScrollArea*> scroll,
+			rpl::producer<Container> containerValue) const override {
+		return object_ptr<OpalPage<kCategory>>(parent, controller, target);
+	}
+
+	const QString target;
+};
+
+template <Category kCategory>
+[[nodiscard]] Type MakeOpalPage(const QString &target) {
+	return target.isEmpty()
+		? OpalPage<kCategory>::Id()
+		: std::make_shared<OpalSearchPageFactory<kCategory>>(target);
+}
+
+[[nodiscard]] Type PageId(Category category, const QString &target = {}) {
 	switch (category) {
-	case Category::Privacy: return OpalPage<Category::Privacy>::Id();
-	case Category::Locks: return OpalPage<Category::Locks>::Id();
-	case Category::Appearance: return OpalPage<Category::Appearance>::Id();
-	case Category::Effects: return OpalPage<Category::Effects>::Id();
-	case Category::Interface: return OpalPage<Category::Interface>::Id();
-	case Category::Messages: return OpalPage<Category::Messages>::Id();
-	case Category::Menus: return OpalPage<Category::Menus>::Id();
-	case Category::Sending: return OpalPage<Category::Sending>::Id();
-	case Category::Media: return OpalPage<Category::Media>::Id();
-	case Category::History: return OpalPage<Category::History>::Id();
-	case Category::Tools: return OpalPage<Category::Tools>::Id();
-	case Category::Cloud: return OpalPage<Category::Cloud>::Id();
-	case Category::Updates: return OpalPage<Category::Updates>::Id();
+	case Category::Privacy: return MakeOpalPage<Category::Privacy>(target);
+	case Category::Locks: return MakeOpalPage<Category::Locks>(target);
+	case Category::Appearance: return MakeOpalPage<Category::Appearance>(target);
+	case Category::Effects: return MakeOpalPage<Category::Effects>(target);
+	case Category::Interface: return MakeOpalPage<Category::Interface>(target);
+	case Category::Messages: return MakeOpalPage<Category::Messages>(target);
+	case Category::Menus: return MakeOpalPage<Category::Menus>(target);
+	case Category::Sending: return MakeOpalPage<Category::Sending>(target);
+	case Category::Media: return MakeOpalPage<Category::Media>(target);
+	case Category::History: return MakeOpalPage<Category::History>(target);
+	case Category::Tools: return MakeOpalPage<Category::Tools>(target);
+	case Category::Cloud: return MakeOpalPage<Category::Cloud>(target);
+	case Category::Updates: return MakeOpalPage<Category::Updates>(target);
 	}
 	Unexpected("Category in PageId.");
+}
+
+struct SearchTarget {
+	Category category;
+	QString title;
+	QStringList terms;
+};
+
+[[nodiscard]] QStringList SearchAliases(const QString &name) {
+	if (name == u"Block Telegram ads"_q) {
+		return { u"adblock ad blocker sponsored advertising"_q,
+			u"блокировка рекламы"_q };
+	} else if (name == u"Folder tags without Premium"_q) {
+		return { u"folder colors labels tags"_q, u"цвета папок"_q,
+			tr::lng_settings_section_filters(tr::now) };
+	} else if (name == u"Hide stories above chats"_q) {
+		return { u"hide stories story strip"_q, u"скрыть сторис"_q,
+			tr::lng_sr_chat_column_stories(tr::now) };
+	} else if (name == u"Show quick chat tabs"_q) {
+		return { u"hide quick chats tabs"_q, u"скрыть быстрые чаты"_q };
+	} else if (name == u"Translate chats without Premium"_q) {
+		return { tr::lng_context_translate(tr::now),
+			tr::lng_settings_language(tr::now) };
+	} else if (name == u"Keyword alerts"_q) {
+		return { tr::lng_settings_section_notify(tr::now) };
+	} else if (name == u"Chat list and tabs"_q) {
+		return { tr::lng_settings_section_chat_settings(tr::now) };
+	} else if (name == u"Check automatically"_q) {
+		return { tr::lng_settings_update_automatically(tr::now) };
+	}
+	return {};
+}
+
+[[nodiscard]] std::vector<SearchTarget> SearchIndex() {
+	// Index labels without instantiating pages: some load account data.
+	const auto labels = std::vector<std::pair<Category, QStringList>>{
+		{ Category::Privacy, {
+			u"Ghost mode"_q,
+			u"Don't send read receipts"_q,
+			u"Don't send typing status"_q,
+			u"Always appear offline"_q,
+			u"Don't mark stories as viewed"_q,
+			u"Read chat when replying"_q,
+			u"Ghost chats"_q,
+			u"Privacy screen"_q,
+			u"Blur when another app is focused"_q,
+			u"Hide my phone number"_q,
+			u"Show or hide Opal"_q,
+			u"Panic key"_q,
+		} },
+		{ Category::Locks, {
+			u"Chat code"_q,
+			u"Hidden chats"_q,
+			u"Unlock with Windows Hello"_q,
+		} },
+		{ Category::Appearance, {
+			u"Colors"_q,
+			u"Themes"_q,
+			u"App icon"_q,
+			u"Shapes and type"_q,
+			u"Icon pack"_q,
+			u"Pure black night mode"_q,
+			u"Night mode on a schedule"_q,
+			u"Compact density"_q,
+			u"Avatar corners"_q,
+		} },
+		{ Category::Effects, {
+			u"Glass"_q,
+			u"Glass bars"_q,
+			u"Blur"_q,
+			u"Tint"_q,
+			u"Frosted panels"_q,
+			u"Frosted chat list"_q,
+			u"Panel tint"_q,
+			u"Motion"_q,
+			u"Smooth scrolling"_q,
+			u"Animated aurora"_q,
+			u"Falling snow"_q,
+		} },
+		{ Category::Interface, {
+			u"Chat list and tabs"_q,
+			u"Show quick chat tabs"_q,
+			u"Hide stories above chats"_q,
+			u"Folders"_q,
+			u"Folder presets"_q,
+			u"Smart folders"_q,
+			u"Folder tags without Premium"_q,
+			u"Folder tabs"_q,
+			u"Tab style"_q,
+			u"Hide \"All chats\" tab"_q,
+			u"Hide unread counters"_q,
+			u"Chat header"_q,
+			u"Hide status line"_q,
+			u"Center title"_q,
+			u"Settings"_q,
+			u"Hide Premium, Stars and Gifts"_q,
+		} },
+		{ Category::Messages, {
+			u"Bubbles"_q,
+			u"Remove bubble tails"_q,
+			u"Wide channel posts"_q,
+			u"Bubble corners"_q,
+			u"Details"_q,
+			u"Show seconds in time"_q,
+			u"Show full numbers"_q,
+			u"Show forwards count"_q,
+			u"Hide \"edited\" label"_q,
+			u"Pencil instead of \"edited\""_q,
+			u"Hide share button"_q,
+			u"Show spoilers"_q,
+			u"Replies"_q,
+			u"Colored replies"_q,
+			u"Emoji in replies"_q,
+			u"Reply background"_q,
+			u"Reactions"_q,
+			u"Hide all reactions"_q,
+			u"In private chats"_q,
+			u"In groups"_q,
+			u"In channels"_q,
+			u"Stickers"_q,
+			u"Hide sticker time"_q,
+			u"Unlimited recent stickers"_q,
+			u"Sticker size"_q,
+		} },
+		{ Category::Menus, {
+			u"Right-click menu"_q,
+			u"Save to Saved Messages"_q,
+			u"Repeat"_q,
+			u"Message field"_q,
+			u"Gift button"_q,
+			u"Bot commands button"_q,
+			u"Silent broadcast button"_q,
+			u"Suggest post button"_q,
+			u"Send as button"_q,
+			u"Add comma after mention"_q,
+		} },
+		{ Category::Sending, {
+			u"Ask before sending"_q,
+			u"Stickers"_q,
+			u"GIFs"_q,
+			u"Voice messages"_q,
+			u"Links"_q,
+			u"Strip tracking from links"_q,
+			u"Send without link previews"_q,
+			u"Text snippets"_q,
+			u"Expand snippets"_q,
+			u"Edit snippets"_q,
+			u"Inline results"_q,
+			u"Show inline results"_q,
+			u"Calculator"_q,
+			u"Unit converter"_q,
+			u"Currency converter"_q,
+			u"Scheduling"_q,
+			u"Repeat without Premium"_q,
+			u"Recurring messages"_q,
+		} },
+		{ Category::Media, {
+			u"Playback"_q,
+			u"Voice message speed"_q,
+			u"Video speed"_q,
+		} },
+		{ Category::History, {
+			u"Filters"_q,
+			u"Block Telegram ads"_q,
+			u"Hide messages with words"_q,
+			u"Filtered words"_q,
+			u"Filter zalgo text"_q,
+			u"Keyword alerts"_q,
+			u"Notify about keywords"_q,
+			u"Keywords"_q,
+			u"Kept messages"_q,
+			u"Keep deleted messages"_q,
+			u"Keep edit history"_q,
+			u"Keep them after a restart"_q,
+			u"Search kept messages"_q,
+			u"Clear kept messages"_q,
+		} },
+		{ Category::Tools, {
+			u"Details"_q,
+			u"Show IDs"_q,
+			u"Admin shortcuts"_q,
+			u"Translation"_q,
+			u"Translate chats without Premium"_q,
+		} },
+		{ Category::Updates, {
+			u"Updates"_q,
+			u"Check for updates"_q,
+			u"Check automatically"_q,
+			u"Backup"_q,
+			u"Save a backup file"_q,
+			u"Restore from a file"_q,
+			u"Reset Opal preferences"_q,
+		} },
+	};
+	const auto &language = Lang::GetInstance();
+	auto translatedTerms = QHash<QString, QStringList>();
+	for (const auto &[category, names] : labels) {
+		for (const auto &name : names) {
+			translatedTerms.insert(name.toCaseFolded(), {});
+		}
+	}
+	for (const auto &info : Categories()) {
+		translatedTerms.insert(info.title.toCaseFolded(), {});
+	}
+	for (auto key = ushort(0); key != Lang::kKeysCount; ++key) {
+		const auto original = Lang::GetOriginalValue(key);
+		const auto i = translatedTerms.find(original.toCaseFolded());
+		if (i != translatedTerms.end()) {
+			const auto localized = language.getValue(key);
+			if (localized != original) {
+				i.value() += SearchWords(localized);
+			}
+		}
+	}
+	auto result = std::vector<SearchTarget>();
+	for (const auto &info : Categories()) {
+		auto terms = SearchWords(info.title + ' ' + info.summary);
+		terms += translatedTerms.value(info.title.toCaseFolded());
+		if (info.id == Category::Privacy) {
+			terms += SearchWords(tr::lng_settings_privacy_title(tr::now));
+		}
+		result.push_back({ info.id, {}, std::move(terms) });
+	}
+	for (const auto &[category, names] : labels) {
+		for (const auto &name : names) {
+			if ((name == u"Panic key"_q || name == u"Show or hide Opal"_q)
+				&& !::Opal::GlobalHotkeysSupported()) {
+				continue;
+			}
+			const auto localized = Opal::Tr(name);
+			auto terms = SearchWords(name + ' ' + localized + ' '
+				+ Opal::RussianTranslation(name));
+			terms += translatedTerms.value(name.toCaseFolded());
+			for (const auto &alias : SearchAliases(name)) {
+				terms += SearchWords(alias);
+			}
+			result.push_back({ category, localized, std::move(terms) });
+		}
+	}
+	const auto font = tr::lng_settings_font_family(tr::now);
+	result.push_back({
+		Category::Appearance,
+		font,
+		SearchWords(font + u" font family typeface шрифт"_q),
+	});
+	for (const auto &menu : ::Opal::HideableMenuItemTitles()) {
+		result.push_back({
+			Category::Menus,
+			menu,
+			SearchWords(menu + u" right-click menu"_q),
+		});
+	}
+	return result;
+}
+
+[[nodiscard]] bool SearchMatches(
+		const QStringList &terms,
+		const QStringList &query) {
+	return ranges::all_of(query, [&](const QString &word) {
+		return ranges::any_of(terms, [&](const QString &term) {
+			return term.contains(word);
+		});
+	});
 }
 
 class OpalPreferences : public Section<OpalPreferences> {
@@ -2410,6 +2724,12 @@ public:
 		not_null<Window::SessionController*> controller);
 
 	[[nodiscard]] rpl::producer<QString> title() override;
+	void sectionSaveState(std::any &state) override;
+	void sectionRestoreState(const std::any &state) override;
+
+private:
+	std::unique_ptr<Ui::SearchFieldController> _search;
+	Ui::InputField *_searchField = nullptr;
 
 };
 
@@ -2425,15 +2745,30 @@ OpalPreferences::OpalPreferences(
 	}, content->lifetime());
 
 	MakeHeader(content);
+	auto search = CreateSectionSearchRow(content);
+	_search = std::move(search.controller);
+	_searchField = search.field;
+	const auto translatedPlaceholder = Opal::Tr(u"Search Opal Preferences"_q);
+	const auto placeholder = (translatedPlaceholder == u"Search Opal Preferences"_q)
+		? tr::lng_dlg_filter(tr::now)
+		: translatedPlaceholder;
+	_searchField->setPlaceholder(rpl::single(placeholder));
+	_searchField->setAccessibleName(placeholder);
+	content->add(object_ptr<Ui::RpWidget>::fromRaw(search.row.get()));
+	const auto results = content->add(object_ptr<Ui::VerticalLayout>(content));
+	const auto browseWrap = content->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			content, object_ptr<Ui::VerticalLayout>(content)));
+	const auto browse = browseWrap->entity();
 	for (const auto &group : CategoryGroups()) {
-		content->add(
+		browse->add(
 			object_ptr<Ui::FlatLabel>(
-				content,
+				browse,
 				rpl::single(group.title),
 				st::defaultSubsectionTitle),
 			st::opalGroupTitlePadding);
-		const auto card = content->add(
-			object_ptr<Ui::VerticalLayout>(content),
+		const auto card = browse->add(
+			object_ptr<Ui::VerticalLayout>(browse),
 			st::opalCardMargin);
 		card->paintRequest(
 		) | rpl::on_next([=] {
@@ -2457,9 +2792,72 @@ OpalPreferences::OpalPreferences(
 		}
 		Ui::AddSkip(card, padding.bottom());
 	}
-	Ui::AddSkip(content, st::opalCardsBottom);
+	Ui::AddSkip(browse, st::opalCardsBottom);
+
+	const auto index = content->lifetime().make_state<std::vector<SearchTarget>>(
+		SearchIndex());
+	const auto first = content->lifetime().make_state<Type>();
+	_search->queryValue() | rpl::on_next([=](const QString &text) {
+		const auto words = SearchWords(text);
+		first->reset();
+		results->clear();
+		browseWrap->toggle(words.isEmpty(), anim::type::instant);
+		results->setVisible(!words.isEmpty());
+		if (words.isEmpty()) {
+			return;
+		}
+		auto matches = std::vector<const SearchTarget*>();
+		for (const auto &entry : *index) {
+			if (SearchMatches(entry.terms, words)) {
+				matches.push_back(&entry);
+			}
+		}
+		const auto score = [&](const SearchTarget *entry) {
+			return (!entry->title.isEmpty() ? 2 : 0)
+				+ (MatchesWords(entry->terms, words) ? 1 : 0);
+		};
+		std::stable_sort(matches.begin(), matches.end(), [&](auto a, auto b) {
+			return score(a) > score(b);
+		});
+		for (const auto entry : matches) {
+			auto info = InfoFor(entry->category);
+			if (!entry->title.isEmpty()) {
+				info.summary = info.title;
+				info.title = entry->title;
+			}
+			const auto row = results->add(
+				object_ptr<CategoryRow>(results, info),
+				st::opalCardMargin);
+			const auto type = PageId(entry->category, entry->title);
+			if (!*first) {
+				*first = type;
+			}
+			row->setClickedCallback([=] { showOther(type); });
+		}
+		if (matches.empty()) {
+			const auto localized = Opal::Tr(u"No matching Opal settings"_q);
+			AddAbout(results, (localized == u"No matching Opal settings"_q)
+				? tr::lng_search_messages_none(tr::now)
+				: localized);
+		}
+	}, content->lifetime());
+	_searchField->submits() | rpl::on_next([=] {
+		if (*first) {
+			showOther(*first);
+		}
+	}, _searchField->lifetime());
 
 	Ui::ResizeFitChild(this, content);
+}
+
+void OpalPreferences::sectionSaveState(std::any &state) {
+	state = _search->query();
+}
+
+void OpalPreferences::sectionRestoreState(const std::any &state) {
+	if (const auto query = std::any_cast<QString>(&state)) {
+		_searchField->setText(*query);
+	}
 }
 
 rpl::producer<QString> OpalPreferences::title() {
