@@ -14,6 +14,24 @@ namespace Opal::details {
 void FillRussian(QHash<QString, QString> &map) {
 	map.reserve(814);
 	map.insert(
+		u"Chat list and tabs"_q,
+		u"Список чатов и вкладки"_q);
+	map.insert(
+		u"Show quick chat tabs"_q,
+		u"Показывать вкладки быстрых чатов"_q);
+	map.insert(
+		u"Hide stories above chats"_q,
+		u"Скрыть истории над чатами"_q);
+	map.insert(
+		u"quick chats tabs navigation hide"_q,
+		u"quick chats tabs navigation hide быстрые чаты вкладки"_q);
+	map.insert(
+		u"stories story chat list top"_q,
+		u"stories story chat list top истории сторис"_q);
+	map.insert(
+		u"The status line is the \"online\", \"typing\" or member count under the name."_q,
+		u"Строка статуса под именем показывает, кто в сети, кто печатает, или число участников."_q);
+	map.insert(
 		u"Privacy and safety"_q,
 		u"Конфиденциальность и безопасность"_q);
 	map.insert(

@@ -1660,6 +1660,18 @@ void SetupEffects(
 void SetupInterface(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
+	AddSection(container, Opal::Tr(u"Chat list and tabs"_q));
+	AddToggle(
+		container,
+		Opal::Tr(u"Show quick chat tabs"_q),
+		Option::ChatTabs,
+		st::menuIconNewWindow);
+	AddToggle(
+		container,
+		Opal::Tr(u"Hide stories above chats"_q),
+		Option::HideStories,
+		st::menuIconStoriesArchived);
+
 	AddSection(container, Opal::Tr(u"Folders"_q));
 	AddRow(
 		container,
@@ -1717,11 +1729,6 @@ void SetupInterface(
 		Opal::Tr(u"Hide unread counters"_q),
 		Option::HideTabCounters,
 		st::menuIconMarkUnread);
-	AddToggle(
-		container,
-		Opal::Tr(u"Hide stories"_q),
-		Option::HideStories,
-		st::menuIconStoriesArchived);
 	AddAbout(container, Opal::Tr(u"Click Tab style to cycle through the styles."_q));
 
 	AddSection(container, Opal::Tr(u"Chat header"_q));
@@ -1735,16 +1742,10 @@ void SetupInterface(
 		Opal::Tr(u"Center title"_q),
 		Option::CenterTitle,
 		st::menuIconCustomize);
-	AddToggle(
-		container,
-		Opal::Tr(u"Chat tabs"_q),
-		Option::ChatTabs,
-		st::menuIconNewWindow);
 	AddAbout(
 		container,
 		Opal::Tr(u"The status line is the \"online\", \"typing\" or member count "
-		"under the name. Chat tabs keep chats you open in a strip over "
-		"the messages; middle-click closes one."_q));
+		"under the name."_q));
 
 	AddSection(container, Opal::Tr(u"Settings"_q));
 	AddToggle(

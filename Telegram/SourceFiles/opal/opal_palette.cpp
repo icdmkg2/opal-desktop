@@ -320,7 +320,10 @@ struct Item {
 		Opal::Tr(u"links utm tracking privacy"_q));
 	toggle(Opal::Tr(u"Link previews off"_q), Option::NoLinkPreviews,
 		Opal::Tr(u"links preview web page"_q));
-	toggle(Opal::Tr(u"Chat tabs"_q), Option::ChatTabs, Opal::Tr(u"tabs navigation"_q));
+	toggle(Opal::Tr(u"Show quick chat tabs"_q), Option::ChatTabs,
+		Opal::Tr(u"quick chats tabs navigation hide"_q));
+	toggle(Opal::Tr(u"Hide stories above chats"_q), Option::HideStories,
+		Opal::Tr(u"stories story chat list top"_q));
 	toggle(Opal::Tr(u"Smooth scrolling"_q), Option::SmoothScrolling,
 		Opal::Tr(u"smooth scroll wheel mouse animation"_q));
 	toggle(Opal::Tr(u"Animated aurora"_q), Option::AnimatedAurora,

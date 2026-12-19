@@ -4630,13 +4630,15 @@ void Widget::updateTopBarActionsVisibility(anim::type animated) {
 		|| showingSuggestionsDuringWidthAnimation()
 		|| _childList;
 	const auto hiddenAnimated = searchHidesTopBarContent();
-	const auto hasStories = _stories && !_stories->empty();
+	const auto hideStories = ::Opal::Enabled(::Opal::Option::HideStories);
+	const auto hasStories = !hideStories && _stories && !_stories->empty();
 	const auto lockHiddenInstant = hiddenInstant
 		|| !session().domain().local().hasLocalPasscode()
 		|| (hasStories
 			&& _scroll->position().overscroll
 				< -st::dialogsFilterSkip);
 	const auto storyHiddenInstant = hiddenInstant
+		|| hideStories
 		|| !_stories
 		|| hasStories
 		|| !session().data().stories().sourcesKnown(
