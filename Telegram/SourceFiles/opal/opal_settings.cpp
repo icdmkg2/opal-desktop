@@ -553,12 +553,20 @@ void StartNightSchedule(rpl::lifetime &lifetime) {
 		}
 	};
 	state->timer.setCallback([=] { check(false); });
-	state->timer.callEach(30 * crl::time(1000));
+	const auto updateTimer = [=] {
+		if (!Enabled(Option::NightSchedule)) {
+			state->timer.cancel();
+			state->first.cancel();
+		} else if (!state->timer.isActive()) {
+			state->timer.callEach(30 * crl::time(1000));
+		}
+	};
 	rpl::merge(
 		EnabledValue(Option::NightSchedule) | rpl::skip(1) | rpl::to_empty,
 		GetValue(Number::NightFrom) | rpl::skip(1) | rpl::to_empty,
 		GetValue(Number::NightTo) | rpl::skip(1) | rpl::to_empty
 	) | rpl::on_next([=] {
+		updateTimer();
 		if (Enabled(Option::NightSchedule)
 			&& Core::App().settings().systemDarkModeEnabled()) {
 			// Following the OS would fight the schedule.
@@ -569,7 +577,10 @@ void StartNightSchedule(rpl::lifetime &lifetime) {
 	}, lifetime);
 	// The theme is ready a moment after start.
 	state->first.setCallback([=] { check(true); });
-	state->first.callOnce(3 * crl::time(1000));
+	if (Enabled(Option::NightSchedule)) {
+		updateTimer();
+		state->first.callOnce(3 * crl::time(1000));
+	}
 }
 
 } // namespace
