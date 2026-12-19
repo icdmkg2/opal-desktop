@@ -9,19 +9,18 @@
 
 <a href="https://github.com/icdmkg2/opal-desktop/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_for_Windows-7B61E8?style=for-the-badge&logo=windows11&logoColor=white"></a>
 &nbsp;
-<img alt="Version 1.1" src="https://img.shields.io/badge/version-1.1-2B2840?style=for-the-badge">
+<a href="https://github.com/icdmkg2/opal-desktop/releases/latest"><img alt="Latest Opal release" src="https://img.shields.io/github/v/release/icdmkg2/opal-desktop?label=release&amp;style=for-the-badge&amp;color=2B2840"></a>
 <img alt="Based on Telegram Desktop 7.5" src="https://img.shields.io/badge/Telegram_Desktop-7.5-2B2840?style=for-the-badge&logo=telegram&logoColor=white">
 <a href="LICENSE"><img alt="GPLv3" src="https://img.shields.io/badge/license-GPLv3-2B2840?style=for-the-badge"></a>
 
 <br><br>
 
-**Opal** is the Telegram Desktop you already know, redesigned.<br>
-Glass surfaces, your own colors, real privacy controls and a set of power tools,<br>
-all native and fast, with no web views.
+**Opal** is a free, open-source Telegram client for Windows.<br>
+Built on Telegram Desktop, it adds Ghost Mode, chat tabs, custom themes, and a Ctrl+K command palette.
 
 <br>
 
-[**Features**](#-privacy-your-way) &nbsp;·&nbsp; [**Install**](#-install) &nbsp;·&nbsp; [**Shortcuts**](#%EF%B8%8F-shortcuts) &nbsp;·&nbsp; [**Everything inside**](#-everything-inside) &nbsp;·&nbsp; [**Build**](#-build-from-source) &nbsp;·&nbsp; [**FAQ**](#-faq)
+[**Website**](https://opal.orreinis.me/) &nbsp;?&nbsp; [**Features**](#-privacy-your-way) &nbsp;·&nbsp; [**Install**](#-install) &nbsp;·&nbsp; [**Shortcuts**](#%EF%B8%8F-shortcuts) &nbsp;·&nbsp; [**Everything inside**](#-everything-inside) &nbsp;·&nbsp; [**Build**](#-build-from-source) &nbsp;·&nbsp; [**FAQ**](#-faq)
 
 <br><br>
 
