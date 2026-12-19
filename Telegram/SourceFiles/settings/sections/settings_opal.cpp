@@ -141,10 +141,10 @@ struct CategoryGroup {
 		},
 		{
 			Category::Interface,
-			Opal::Tr(u"Interface"_q),
-			Opal::Tr(u"Folder tabs, chat header, chat tabs"_q),
-			Opal::Tr(u"Trim the chat list and the chat header down to what you "
-				"use."_q),
+			Opal::Tr(u"Chat layout"_q),
+			Opal::Tr(u"Folders, tabs, chat header"_q),
+			Opal::Tr(u"Organize chats into folders and adjust the chat list "
+				"and header."_q),
 			&st::opalCategoryIconInterface,
 			QColor(0x3d, 0x8b, 0xf0),
 		},
@@ -186,7 +186,7 @@ struct CategoryGroup {
 		{
 			Category::History,
 			Opal::Tr(u"History and alerts"_q),
-			Opal::Tr(u"Kept messages, keyword alerts, filters"_q),
+			Opal::Tr(u"Ads, filters, keyword alerts, kept messages"_q),
 			Opal::Tr(u"Keep what others delete or edit, hear about the words that "
 				"matter and hide the ones that don't."_q),
 			&st::opalCategoryIconHistory,
@@ -195,7 +195,7 @@ struct CategoryGroup {
 		{
 			Category::Tools,
 			Opal::Tr(u"Tools"_q),
-			Opal::Tr(u"IDs, admin shortcuts, folders, translation"_q),
+			Opal::Tr(u"IDs, admin shortcuts, translation"_q),
 			Opal::Tr(u"Extra tools for power users, admins and multilingual "
 				"chats."_q),
 			&st::opalCategoryIconTools,
@@ -227,22 +227,28 @@ struct CategoryGroup {
 
 [[nodiscard]] const std::vector<CategoryGroup> &CategoryGroups() {
 	static const auto result = std::vector<CategoryGroup>{
-		{ Opal::Tr(u"Security"_q), { Category::Privacy, Category::Locks } },
+		{
+			Opal::Tr(u"Privacy and safety"_q),
+			{ Category::Privacy, Category::Locks, Category::History },
+		},
 		{
 			Opal::Tr(u"Look and feel"_q),
-			{ Category::Appearance, Category::Effects, Category::Interface },
+			{ Category::Appearance, Category::Effects, Category::Messages },
 		},
 		{
 			Opal::Tr(u"Chats"_q),
 			{
-				Category::Messages,
-				Category::Menus,
+				Category::Interface,
 				Category::Sending,
+				Category::Menus,
 				Category::Media,
-				Category::History,
+				Category::Tools,
 			},
 		},
-		{ u"Opal"_q, { Category::Tools, Category::Cloud, Category::Updates } },
+		{
+			Opal::Tr(u"App and backups"_q),
+			{ Category::Updates, Category::Cloud },
+		},
 	};
 	return result;
 }
@@ -300,6 +306,8 @@ public:
 	CategoryRow(QWidget *parent, const CategoryInfo &info)
 	: RippleButton(parent, st::settingsButton.ripple)
 	, _info(info) {
+		setAccessibleName(_info.title);
+		setAccessibleDescription(_info.summary);
 		resize(width(), st::opalCategoryHeight);
 		renderGlyph();
 		style::PaletteChanged() | rpl::on_next([=] {
@@ -1652,6 +1660,38 @@ void SetupEffects(
 void SetupInterface(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
+	AddSection(container, Opal::Tr(u"Folders"_q));
+	AddRow(
+		container,
+		Opal::Tr(u"Folder presets"_q),
+		st::menuIconAddToFolder
+	)->setClickedCallback([=] {
+		::Opal::ShowFolderPresetsBox(controller);
+	});
+	AddRow(
+		container,
+		Opal::Tr(u"Smart folders"_q),
+		st::menuIconShowAll
+	)->setClickedCallback([=] {
+		::Opal::ShowSmartFoldersBox(controller);
+	});
+	AddAbout(
+		container,
+		Opal::Tr(u"Smart folders gather unread mentions, chats waiting for your "
+		"reply, bots and unread chats. Ctrl+K searches chats and actions "
+		"from anywhere."_q));
+
+	AddToggle(
+		container,
+		Opal::Tr(u"Folder tags without Premium"_q),
+		Option::LocalFolderTags,
+		st::menuIconTagFilter);
+	AddAbout(
+		container,
+		Opal::Tr(u"Shows folder tags under chat names and lets you pick a tag "
+		"color in each folder's settings. The colors are kept on this PC "
+		"only, so other devices don't see them."_q));
+
 	AddSection(container, Opal::Tr(u"Folder tabs"_q));
 	const auto mode = container->lifetime().make_state<
 		rpl::variable<Ui::ChatsFiltersTabsMode>>(
@@ -2057,6 +2097,73 @@ void SetupMedia(
 void SetupHistory(
 		not_null<Ui::VerticalLayout*> container,
 		not_null<Window::SessionController*> controller) {
+	AddSection(container, Opal::Tr(u"Filters"_q));
+	AddToggle(
+		container,
+		Opal::Tr(u"Block Telegram ads"_q),
+		Option::AdBlock,
+		st::menuIconAntispam);
+	AddAbout(
+		container,
+		Opal::Tr(u"Hide sponsored results in search, the news feed, channels, "
+		"bot chats and videos. Regular channel posts stay visible."_q));
+	AddToggle(
+		container,
+		Opal::Tr(u"Hide messages with words"_q),
+		Option::FilterWordsEnabled,
+		st::menuIconSpoiler);
+	AddLabeledRow(
+		container,
+		Opal::Tr(u"Filtered words"_q),
+		::Opal::FilterWordsValue() | rpl::map([](const QStringList &words) {
+			return CountText(words.size());
+		}),
+		st::menuIconTagFilter
+	)->setClickedCallback([=] {
+		ShowListBox(
+			controller,
+			Opal::Tr(u"Filtered words"_q),
+			Opal::Tr(u"One word or phrase per line"_q),
+			::Opal::FilterWords().join('\n'),
+			[](QString text) { ::Opal::SetFilterWords(text.split('\n')); });
+	});
+	AddToggle(
+		container,
+		Opal::Tr(u"Filter zalgo text"_q),
+		Option::FilterZalgo,
+		st::menuIconFont);
+	AddAbout(
+		container,
+		Opal::Tr(u"Messages with a filtered word hide behind a spoiler; click to "
+		"read. Zalgo filtering trims the stacked accents that make text "
+		"spill over messages."_q));
+
+	AddSection(container, Opal::Tr(u"Keyword alerts"_q));
+	AddToggle(
+		container,
+		Opal::Tr(u"Notify about keywords"_q),
+		Option::KeywordAlerts,
+		st::menuIconNotifications);
+	AddLabeledRow(
+		container,
+		Opal::Tr(u"Keywords"_q),
+		::Opal::AlertWordsValue() | rpl::map([](const QStringList &words) {
+			return CountText(words.size());
+		}),
+		st::menuIconTagEdit
+	)->setClickedCallback([=] {
+		ShowListBox(
+			controller,
+			Opal::Tr(u"Keywords"_q),
+			Opal::Tr(u"One word or phrase per line"_q),
+			::Opal::AlertWords().join('\n'),
+			[](QString text) { ::Opal::SetAlertWords(text.split('\n')); });
+	});
+	AddAbout(
+		container,
+		Opal::Tr(u"Notifies with sound when someone writes one of these words, even "
+		"in muted chats. Whole words, any case: try your name."_q));
+
 	AddSection(container, Opal::Tr(u"Kept messages"_q));
 	AddToggle(
 		container,
@@ -2105,73 +2212,6 @@ void SetupHistory(
 		Opal::Tr(u"Deleted messages stay in the chat, marked \"deleted\"; right-click "
 		"an edited one for its history. After a restart up to 5000 are kept, "
 		"unencrypted in Opal's data folder."_q));
-
-	AddSection(container, Opal::Tr(u"Keyword alerts"_q));
-	AddToggle(
-		container,
-		Opal::Tr(u"Notify about keywords"_q),
-		Option::KeywordAlerts,
-		st::menuIconNotifications);
-	AddLabeledRow(
-		container,
-		Opal::Tr(u"Keywords"_q),
-		::Opal::AlertWordsValue() | rpl::map([](const QStringList &words) {
-			return CountText(words.size());
-		}),
-		st::menuIconTagEdit
-	)->setClickedCallback([=] {
-		ShowListBox(
-			controller,
-			Opal::Tr(u"Keywords"_q),
-			Opal::Tr(u"One word or phrase per line"_q),
-			::Opal::AlertWords().join('\n'),
-			[](QString text) { ::Opal::SetAlertWords(text.split('\n')); });
-	});
-	AddAbout(
-		container,
-		Opal::Tr(u"Notifies with sound when someone writes one of these words, even "
-		"in muted chats. Whole words, any case: try your name."_q));
-
-	AddSection(container, Opal::Tr(u"Filters"_q));
-	AddToggle(
-		container,
-		Opal::Tr(u"Hide messages with words"_q),
-		Option::FilterWordsEnabled,
-		st::menuIconSpoiler);
-	AddLabeledRow(
-		container,
-		Opal::Tr(u"Filtered words"_q),
-		::Opal::FilterWordsValue() | rpl::map([](const QStringList &words) {
-			return CountText(words.size());
-		}),
-		st::menuIconTagFilter
-	)->setClickedCallback([=] {
-		ShowListBox(
-			controller,
-			Opal::Tr(u"Filtered words"_q),
-			Opal::Tr(u"One word or phrase per line"_q),
-			::Opal::FilterWords().join('\n'),
-			[](QString text) { ::Opal::SetFilterWords(text.split('\n')); });
-	});
-	AddToggle(
-		container,
-		Opal::Tr(u"Block Telegram ads"_q),
-		Option::AdBlock,
-		st::menuIconAntispam);
-	AddAbout(
-		container,
-		Opal::Tr(u"Hide sponsored results in search, the news feed, channels, "
-		"bot chats and videos. Regular channel posts stay visible."_q));
-	AddToggle(
-		container,
-		Opal::Tr(u"Filter zalgo text"_q),
-		Option::FilterZalgo,
-		st::menuIconFont);
-	AddAbout(
-		container,
-		Opal::Tr(u"Messages with a filtered word hide behind a spoiler; click to "
-		"read. Zalgo filtering trims the stacked accents that make text "
-		"spill over messages."_q));
 }
 
 void SetupTools(
@@ -2189,38 +2229,6 @@ void SetupTools(
 		Opal::Tr(u"Show IDs adds user, chat and message IDs to profiles and menus. "
 		"Admin shortcuts puts Permissions, Administrators, Members and "
 		"Recent actions in the three-dot menu of chats you manage."_q));
-
-	AddSection(container, Opal::Tr(u"Folders"_q));
-	AddRow(
-		container,
-		Opal::Tr(u"Folder presets"_q),
-		st::menuIconAddToFolder
-	)->setClickedCallback([=] {
-		::Opal::ShowFolderPresetsBox(controller);
-	});
-	AddRow(
-		container,
-		Opal::Tr(u"Smart folders"_q),
-		st::menuIconShowAll
-	)->setClickedCallback([=] {
-		::Opal::ShowSmartFoldersBox(controller);
-	});
-	AddAbout(
-		container,
-		Opal::Tr(u"Smart folders gather unread mentions, chats waiting for your "
-		"reply, bots and unread chats. Ctrl+K searches chats and actions "
-		"from anywhere."_q));
-
-	AddToggle(
-		container,
-		Opal::Tr(u"Folder tags without Premium"_q),
-		Option::LocalFolderTags,
-		st::menuIconTagFilter);
-	AddAbout(
-		container,
-		Opal::Tr(u"Shows folder tags under chat names and lets you pick a tag "
-		"color in each folder's settings. The colors are kept on this PC "
-		"only, so other devices don't see them."_q));
 
 	AddSection(container, Opal::Tr(u"Translation"_q));
 	AddToggle(

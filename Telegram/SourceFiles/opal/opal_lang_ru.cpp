@@ -14,6 +14,27 @@ namespace Opal::details {
 void FillRussian(QHash<QString, QString> &map) {
 	map.reserve(814);
 	map.insert(
+		u"Privacy and safety"_q,
+		u"Конфиденциальность и безопасность"_q);
+	map.insert(
+		u"App and backups"_q,
+		u"Приложение и резервные копии"_q);
+	map.insert(
+		u"Chat layout"_q,
+		u"Вид чатов"_q);
+	map.insert(
+		u"Folders, tabs, chat header"_q,
+		u"Папки, вкладки, заголовок чата"_q);
+	map.insert(
+		u"Organize chats into folders and adjust the chat list and header."_q,
+		u"Разложите чаты по папкам и настройте список и заголовок чатов."_q);
+	map.insert(
+		u"Ads, filters, keyword alerts, kept messages"_q,
+		u"Реклама, фильтры, оповещения, история"_q);
+	map.insert(
+		u"IDs, admin shortcuts, translation"_q,
+		u"Идентификаторы, инструменты админа, перевод"_q);
+	map.insert(
 		u" (in use)"_q,
 		u" (занято)"_q);
 	map.insert(
