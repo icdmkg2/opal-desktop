@@ -8,7 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_updater.h"
 #include "opal/opal_lang.h"
 
-#include "base/call_delayed.h"
+#include "base/timer.h"
 #include "base/unixtime.h"
 #include "core/application.h"
 #include "opal/opal_data.h"
@@ -19,6 +19,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_entity.h"
 #include "ui/widgets/labels.h"
 #include "window/window_session_controller.h"
+#include "window/window_controller.h"
+#include "window/main_window.h"
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 
@@ -31,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QPointer>
 #include <QtCore/QProcess>
 #include <QtCore/QStandardPaths>
+#include <QtCore/QTimer>
 #include <QtGui/QDesktopServices>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
@@ -38,14 +41,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Opal {
 namespace {
 
-constexpr auto kFirstCheckDelay = crl::time(20'000);
-constexpr auto kLayerRetryDelay = crl::time(30'000);
-constexpr auto kLayerRetries = 20;
-constexpr auto kCheckPeriod = 60 * 60; // Seconds between auto checks.
-constexpr auto kRecheckDelay = crl::time(30 * 60 * 1000);
+constexpr auto kFirstCheckDelay = crl::time(3'000);
+constexpr auto kPopupRetryDelay = crl::time(2'000);
+constexpr auto kForegroundRefreshPeriod = crl::time(2 * 60 * 1000);
+constexpr auto kVisibleCheckPeriod = crl::time(10 * 60 * 1000);
+constexpr auto kBackgroundCheckPeriod = crl::time(30 * 60 * 1000);
+constexpr auto kMetadataTimeout = 12'000;
 constexpr auto kNotesLimit = 1600;
 
-const auto kCheckedKey = u"update_checked_at"_q;
 const auto kSkippedKey = u"update_skipped"_q;
 
 struct Release {
@@ -148,26 +151,73 @@ struct Release {
 	return QFile::exists(cExeDir() + u"unins000.exe"_q);
 }
 
-void FetchLatest(Fn<void(std::optional<Release>, bool failed)> done) {
+using CheckCallback = Fn<void(std::optional<Release>, bool failed)>;
+
+struct CheckState {
+	std::vector<CheckCallback> callbacks;
+	std::optional<crl::time> lastAttempt;
+	crl::time retryAfter = 0;
+};
+
+[[nodiscard]] CheckState &CheckStatus() {
+	static auto state = CheckState();
+	return state;
+}
+
+void FetchLatest(CheckCallback done) {
+	auto &state = CheckStatus();
+	if (crl::now() < state.retryAfter) {
+		done(std::nullopt, true);
+		return;
+	}
+	state.callbacks.push_back(std::move(done));
+	if (state.callbacks.size() > 1) {
+		return;
+	}
+	state.lastAttempt = crl::now();
 	const auto url = QUrl(u"https://api.github.com/repos/%1/releases/latest"_q
 		.arg(QString::fromLatin1(kUpdateRepository)));
 	auto request = Request(url);
 	request.setRawHeader("Accept", "application/vnd.github+json");
+	request.setRawHeader("Cache-Control", "no-cache");
 	const auto reply = Manager()->get(request);
+	QTimer::singleShot(kMetadataTimeout, reply, [=] {
+		if (reply->isRunning()) {
+			reply->abort();
+		}
+	});
 	QObject::connect(reply, &QNetworkReply::finished, [=] {
 		reply->deleteLater();
 		const auto status = reply->attribute(
 			QNetworkRequest::HttpStatusCodeAttribute).toInt();
-		if (status == 404) {
-			// No published release yet.
-			done(std::nullopt, false);
-			return;
-		} else if (reply->error() != QNetworkReply::NoError) {
-			done(std::nullopt, true);
-			return;
+		auto &state = CheckStatus();
+		if (status == 403 || status == 429) {
+			const auto retrySeconds = reply->rawHeader("Retry-After").toLongLong();
+			const auto resetsAt = reply->rawHeader("X-RateLimit-Reset").toLongLong();
+			const auto untilReset = (reply->rawHeader("X-RateLimit-Remaining") == "0")
+				? resetsAt - base::unixtime::now()
+				: 0;
+			const auto seconds = std::clamp<int64>(
+				std::max(retrySeconds, untilReset), 120, 86'400);
+			state.retryAfter = crl::now() + seconds * 1000;
 		}
-		const auto release = ParseRelease(reply->readAll());
-		done(release, !release.has_value());
+		const auto callbacks = base::take(state.callbacks);
+		auto release = std::optional<Release>();
+		auto failed = false;
+		if (status != 404) {
+			if (reply->error() == QNetworkReply::NoError) {
+				release = ParseRelease(reply->readAll());
+			}
+			failed = !release.has_value();
+		}
+		if (failed) {
+			LOG(("Opal update check failed (HTTP %1).").arg(status));
+		} else if (release) {
+			LOG(("Opal update check found version %1.").arg(release->version));
+		}
+		for (const auto &callback : callbacks) {
+			callback(release, failed);
+		}
 	});
 }
 
@@ -411,67 +461,126 @@ void UpdateBox(
 	});
 }
 
+[[nodiscard]] QString &PresentedVersion() {
+	static auto result = QString();
+	return result;
+}
+
 void ShowUpdateBox(
 		not_null<Window::SessionController*> controller,
 		Release release) {
+	PresentedVersion() = release.version;
 	controller->show(Box(UpdateBox, controller, std::move(release)));
 }
 
-void ShowWhenFree(
-		base::weak_ptr<Window::SessionController> weak,
-		Release release,
-		int retries) {
-	const auto strong = weak.get();
-	if (!strong) {
-		return;
-	} else if (strong->isLayerShown() && retries > 0) {
-		// Don't cover the welcome tour or another box.
-		base::call_delayed(kLayerRetryDelay, [=] {
-			ShowWhenFree(weak, release, retries - 1);
-		});
-		return;
-	}
-	ShowUpdateBox(strong, release);
+[[nodiscard]] bool FullWindowVisible(
+		not_null<Window::SessionController*> controller) {
+	const auto widget = controller->window().widget();
+	return widget->isVisible() && !widget->isMinimized();
 }
 
 } // namespace
 
 void ScheduleUpdateCheck(not_null<Window::SessionController*> controller) {
+	struct Timers {
+		base::Timer check;
+		base::Timer popup;
+		bool refreshOnShow = false;
+	};
+	const auto timers = controller->lifetime().make_state<Timers>();
 	const auto weak = base::make_weak(controller);
-	// Checks shortly after start and then keeps checking while Opal runs.
-	// The time of a check is stored only after it succeeded, so a failed or
-	// early attempt never delays the next one.
-	const auto check = std::make_shared<Fn<void()>>();
-	*check = [=] {
-		if (!weak.get()) {
+	const auto present = [=] {
+		const auto release = PendingRelease();
+		if (!Enabled(Option::AutoUpdateCheck)
+			|| cNoStartUpdate()
+			|| Core::Quitting()
+			|| !release->has_value()
+			|| PresentedVersion() == (**release).version) {
+			timers->popup.cancel();
+		} else if (FullWindowVisible(controller)
+			&& controller->window().widget()->isActiveWindow()
+			&& !controller->window().locked()
+			&& !controller->isLayerShown()) {
+			timers->popup.cancel();
+			ShowUpdateBox(controller, **release);
+		} else if (FullWindowVisible(controller)
+			&& controller->window().widget()->isActiveWindow()) {
+			timers->popup.callOnce(kPopupRetryDelay);
+		}
+	};
+	timers->popup.setCallback(present);
+
+	const auto refresh = [=] {
+		if (!Enabled(Option::AutoUpdateCheck)
+			|| cNoStartUpdate()
+			|| Core::Quitting()) {
 			return;
 		}
-		base::call_delayed(kRecheckDelay, [=] { (*check)(); });
-		if (!Enabled(Option::AutoUpdateCheck)) {
+		const auto visible = FullWindowVisible(controller);
+		const auto period = visible
+			? kVisibleCheckPeriod
+			: kBackgroundCheckPeriod;
+		const auto &state = CheckStatus();
+		const auto now = crl::now();
+		const auto cooldown = (visible && base::take(timers->refreshOnShow))
+			? kForegroundRefreshPeriod
+			: period;
+		const auto next = std::max(
+			state.lastAttempt ? *state.lastAttempt + cooldown : now,
+			state.retryAfter);
+		if (next > now) {
+			timers->refreshOnShow = (cooldown == kForegroundRefreshPeriod);
+			timers->check.callOnce(next - now);
 			return;
 		}
-		const auto now = base::unixtime::now();
-		const auto last = int64(StoredValue(kCheckedKey).toDouble());
-		if (last > 0 && now - last < kCheckPeriod && now >= last) {
-			return;
-		}
+		timers->check.callOnce(period);
 		FetchLatest([=](std::optional<Release> release, bool failed) {
-			if (failed) {
+			if (!weak.get() || !Enabled(Option::AutoUpdateCheck)
+				|| Core::Quitting() || failed) {
 				return;
 			}
-			SetStoredValue(kCheckedKey, double(base::unixtime::now()));
-			if (!release || !IsNewer(release->version, OpalVersionStr)) {
+			if (!release || !IsNewer(release->version, OpalVersionStr)
+				|| StoredValue(kSkippedKey).toString() == release->version) {
 				ClearPending();
-				return;
-			} else if (StoredValue(kSkippedKey).toString()
-				== release->version) {
 				return;
 			}
 			SetPending(*release);
-			ShowWhenFree(weak, *release, kLayerRetries);
 		});
 	};
-	base::call_delayed(kFirstCheckDelay, [=] { (*check)(); });
+	timers->check.setCallback(refresh);
+
+	PendingUpdateValue() | rpl::on_next([=] {
+		timers->popup.callOnce(0);
+	}, controller->lifetime());
+
+	const auto widget = controller->window().widget();
+	rpl::merge(
+		Core::App().appDeactivatedValue() | rpl::skip(1) | rpl::to_empty,
+		widget->events() | rpl::filter([](not_null<QEvent*> event) {
+			return event->type() == QEvent::Show
+				|| event->type() == QEvent::Hide
+				|| event->type() == QEvent::WindowStateChange;
+		}) | rpl::to_empty
+	) | rpl::on_next([=] {
+		if (!FullWindowVisible(controller) || !widget->isActiveWindow()) {
+			timers->popup.cancel();
+			return;
+		}
+		present();
+		if (Enabled(Option::AutoUpdateCheck) && !cNoStartUpdate()) {
+			timers->refreshOnShow = true;
+			timers->check.callOnce(kFirstCheckDelay);
+		}
+	}, controller->lifetime());
+
+	EnabledValue(Option::AutoUpdateCheck) | rpl::on_next([=](bool enabled) {
+		if (enabled && !cNoStartUpdate()) {
+			timers->check.callOnce(kFirstCheckDelay);
+		} else {
+			timers->check.cancel();
+			timers->popup.cancel();
+		}
+	}, controller->lifetime());
 }
 
 void CheckForUpdates(not_null<Window::SessionController*> controller) {
@@ -489,6 +598,7 @@ void CheckForUpdates(not_null<Window::SessionController*> controller) {
 				QString::fromLatin1(OpalVersionStr)));
 		} else {
 			SetStoredValue(kSkippedKey, QString());
+			PresentedVersion() = release->version;
 			SetPending(*release);
 			ShowUpdateBox(strong, *release);
 		}

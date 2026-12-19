@@ -17,8 +17,8 @@ namespace Opal {
 // is a "vX.Y" tag with an OpalSetup-x64-X.Y.exe asset (the Inno installer).
 inline constexpr auto kUpdateRepository = "icdmkg2/opal-desktop";
 
-// Looks for a newer release a little after a session appears, at most
-// every few hours, while Option::AutoUpdateCheck is on.
+// Checks for a newer release after startup and while Opal is running.
+// Controlled by Option::AutoUpdateCheck.
 void ScheduleUpdateCheck(not_null<Window::SessionController*> controller);
 
 // A newer release found by any check, empty when there is none. The chats
