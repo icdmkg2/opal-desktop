@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_entity.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/buttons.h"
 #include "window/window_session_controller.h"
 #include "window/window_controller.h"
 #include "window/main_window.h"
@@ -454,7 +455,12 @@ void UpdateBox(
 		box->addButton(rpl::single(Opal::Tr(u"Open download page"_q)), openPage);
 	}
 	box->addButton(rpl::single(Opal::Tr(u"Later"_q)), [=] { box->closeBox(); });
-	box->addLeftButton(rpl::single(Opal::Tr(u"Skip this version"_q)), [=] {
+	const auto skip = box->addRow(
+		object_ptr<Ui::LinkButton>(
+			box,
+			Opal::Tr(u"Skip this version"_q)),
+		st::boxRowPadding);
+	skip->setClickedCallback([=] {
 		SetStoredValue(kSkippedKey, version);
 		ClearPending();
 		box->closeBox();
