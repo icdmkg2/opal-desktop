@@ -56,7 +56,24 @@ Snow::Snow(not_null<Ui::RpWidget*> parent)
 , _timer([=] { tick(); }) {
 	setAttribute(Qt::WA_TransparentForMouseEvents);
 	parent->sizeValue() | rpl::on_next([=](QSize size) {
+		const auto previous = this->size();
 		setGeometry(QRect(QPoint(), size));
+		if (size.isEmpty() || previous == size) {
+			return;
+		}
+		if (previous.isEmpty()) {
+			for (auto &flake : _flakes) {
+				reset(flake, true);
+			}
+		} else {
+			const auto scaleX = float64(size.width()) / previous.width();
+			const auto scaleY = float64(size.height()) / previous.height();
+			for (auto &flake : _flakes) {
+				flake.x *= scaleX;
+				flake.y *= scaleY;
+			}
+		}
+		update();
 	}, lifetime());
 	EnabledValue(Option::SnowEffect) | rpl::on_next([=](bool on) {
 		setRunning(on);
