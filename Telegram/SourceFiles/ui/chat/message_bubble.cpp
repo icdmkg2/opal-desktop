@@ -68,10 +68,27 @@ void PaintBubblePiece(
 	PaintBubblePiece(p, simple, geometry, fromTop, tillBottom);
 }
 
+[[nodiscard]] QImage WithCornerShadow(QImage corner, float64 opacity) {
+	const auto ratio = int(corner.devicePixelRatio());
+	auto result = QImage(
+		corner.width(),
+		corner.height() + st::msgShadow * ratio,
+		QImage::Format_ARGB32_Premultiplied);
+	result.fill(Qt::transparent);
+	result.setDevicePixelRatio(ratio);
+	auto p = QPainter(&result);
+	p.setOpacity(opacity);
+	p.drawImage(0, st::msgShadow, corner);
+	p.setOpacity(1.);
+	p.drawImage(0, 0, corner);
+	p.end();
+	return result;
+}
+
 template <
 	typename FillBg, // fillBg(QRect rect)
 	typename FillSh, // fillSh(QRect rect)
-	typename FillCorner, // fillCorner(int x, int y, int index, Corner size)
+	typename FillCorner, // fillCorner(int x, int y, int index, Corner size, int radius)
 	typename PaintTail> // paintTail(QPoint bottomPosition) -> tailWidth
 void PaintBubbleGeneric(
 		const SimpleBubble &args,
@@ -101,12 +118,29 @@ void PaintBubbleGeneric(
 	const auto rect = args.geometry;
 	const auto small = BubbleRadiusSmall();
 	const auto large = BubbleRadiusLarge();
-	const auto cornerSize = [&](Corner corner) {
+	if (rect.isEmpty()) {
+		return;
+	}
+	const auto requestedRadius = [&](Corner corner) {
 		return (corner == Corner::Large)
 			? large
 			: (corner == Corner::Small)
 			? small
 			: 0;
+	};
+	const auto requiredWidth = std::max(
+		requestedRadius(topLeft) + requestedRadius(topRight),
+		requestedRadius(bottomLeft) + requestedRadius(bottomRight));
+	const auto requiredHeight = std::max(
+		requestedRadius(topLeft), requestedRadius(topRight)) + std::max(
+		requestedRadius(bottomLeft), requestedRadius(bottomRight));
+	const auto scale = std::min({
+		1.,
+		double(rect.width()) / std::max(requiredWidth, 1),
+		double(rect.height()) / std::max(requiredHeight, 1),
+	});
+	const auto cornerSize = [&](Corner corner) {
+		return int(requestedRadius(corner) * scale);
 	};
 	const auto verticalSkip = [&](Corner left, Corner right) {
 		return std::max(cornerSize(left), cornerSize(right));
@@ -117,7 +151,7 @@ void PaintBubbleGeneric(
 		const auto left = cornerSize(topLeft);
 		const auto right = cornerSize(topRight);
 		if (left) {
-			fillCorner(rect.left(), rect.top(), kTopLeft, topLeft);
+			fillCorner(rect.left(), rect.top(), kTopLeft, topLeft, left);
 			if (const auto add = top - left) {
 				fillBg({ rect.left(), rect.top() + left, left, add });
 			}
@@ -130,7 +164,8 @@ void PaintBubbleGeneric(
 				rect.left() + rect.width() - right,
 				rect.top(),
 				kTopRight,
-				topRight);
+				topRight,
+				right);
 			if (const auto add = top - right) {
 				fillBg({
 					rect.left() + rect.width() - right,
@@ -152,7 +187,8 @@ void PaintBubbleGeneric(
 				rect.left(),
 				rect.top() + rect.height() - left,
 				kBottomLeft,
-				bottomLeft);
+				bottomLeft,
+				left);
 			if (const auto add = bottom - left) {
 				fillBg({
 					rect.left(),
@@ -175,7 +211,8 @@ void PaintBubbleGeneric(
 				rect.left() + rect.width() - right,
 				rect.top() + rect.height() - right,
 				kBottomRight,
-				bottomRight);
+				bottomRight,
+				right);
 			if (const auto add = bottom - right) {
 				fillBg({
 					rect.left() + rect.width() - right,
@@ -245,7 +282,7 @@ void PaintPatternBubble(QPainter &p, const SimpleBubble &args) {
 			mask,
 			cache);
 	};
-	const auto fillCorner = [&](int x, int y, int index, Corner size) {
+	const auto fillCorner = [&](int x, int y, int index, Corner size, int radius) {
 		auto &corner = (size == Corner::Large)
 			? pattern->cornersLarge[index]
 			: pattern->cornersSmall[index];
@@ -256,7 +293,18 @@ void PaintPatternBubble(QPainter &p, const SimpleBubble &args) {
 			: (index < 2
 				? pattern->cornerTopSmallCache
 				: pattern->cornerBottomSmallCache);
-		fillPattern(x, y, corner, cache);
+		if (corner.width() == radius * corner.devicePixelRatio()
+			&& corner.devicePixelRatio() == style::DevicePixelRatio()) {
+			fillPattern(x, y, corner, cache);
+		} else {
+			auto fitted = Images::CornersMask(radius)[index];
+			if (index >= Images::kBottomLeft && size == Corner::Small) {
+				fitted = WithCornerShadow(
+					std::move(fitted),
+					args.st->msgInShadow()->c.alphaF());
+			}
+			fillPattern(x, y, fitted, cache);
+		}
 	};
 	const auto paintTail = [&](QPoint bottomPosition) {
 		const auto position = bottomPosition - tailShift;
@@ -285,12 +333,27 @@ void PaintSolidBubble(QPainter &p, const SimpleBubble &args) {
 	PaintBubbleGeneric(args, [&](const QRect &rect) {
 		p.fillRect(rect, bg);
 	}, [&](const QRect &rect) {
-		p.fillRect(rect, *sh);
-	}, [&](int x, int y, int index, Corner size) {
+		if (sh) {
+			p.fillRect(rect, *sh);
+		}
+	}, [&](int x, int y, int index, Corner size, int radius) {
 		auto &corners = (size == Corner::Large)
 			? st.msgBgCornersLarge
 			: st.msgBgCornersSmall;
-		p.drawPixmap(x, y, corners.p[index]);
+		const auto &corner = corners.p[index];
+		const auto ratio = corner.devicePixelRatio();
+		if (corner.width() == radius * ratio) {
+			p.drawPixmap(x, y, corner);
+		} else {
+			const auto shadow = (corner.height() - corner.width()) / ratio;
+			const auto smooth = p.testRenderHint(QPainter::SmoothPixmapTransform);
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			p.drawPixmap(
+				QRectF(x, y, radius, radius + shadow),
+				corner,
+				corner.rect());
+			p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
+		}
 	}, [&](const QPoint &bottomPosition) {
 		tail.paint(p, bottomPosition - tailShift, args.outerWidth);
 		return tail.width();
@@ -304,25 +367,10 @@ std::unique_ptr<BubblePattern> PrepareBubblePattern(
 	auto result = std::make_unique<Ui::BubblePattern>();
 	result->cornersSmall = Images::CornersMask(BubbleRadiusSmall());
 	result->cornersLarge = Images::CornersMask(BubbleRadiusLarge());
-	const auto addShadow = [&](QImage &bottomCorner) {
-		auto result = QImage(
-			bottomCorner.width(),
-			(bottomCorner.height()
-				+ st::msgShadow * int(bottomCorner.devicePixelRatio())),
-			QImage::Format_ARGB32_Premultiplied);
-		result.fill(Qt::transparent);
-		result.setDevicePixelRatio(bottomCorner.devicePixelRatio());
-		auto p = QPainter(&result);
-		p.setOpacity(st->msgInShadow()->c.alphaF());
-		p.drawImage(0, st::msgShadow, bottomCorner);
-		p.setOpacity(1.);
-		p.drawImage(0, 0, bottomCorner);
-		p.end();
-
-		bottomCorner = std::move(result);
-	};
-	addShadow(result->cornersSmall[2]);
-	addShadow(result->cornersSmall[3]);
+	for (auto i = Images::kBottomLeft; i <= Images::kBottomRight; ++i) {
+		auto &corner = result->cornersSmall[i];
+		corner = WithCornerShadow(std::move(corner), st->msgInShadow()->c.alphaF());
+	}
 	result->cornerTopSmallCache = QImage(
 		result->cornersSmall[0].size(),
 		QImage::Format_ARGB32_Premultiplied);
