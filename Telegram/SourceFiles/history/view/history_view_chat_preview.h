@@ -13,8 +13,13 @@ namespace Dialogs {
 class Entry;
 } // namespace Dialogs
 
+namespace Data {
+class Thread;
+} // namespace Data
+
 namespace Ui {
 class PopupMenu;
+class RpWidget;
 } // namespace Ui
 
 namespace HistoryView {
@@ -35,5 +40,11 @@ struct ChatPreview {
 [[nodiscard]] ChatPreview MakeChatPreview(
 	QWidget *parent,
 	not_null<Dialogs::Entry*> entry);
+
+// Opal: the same preview as a plain widget that takes no mouse or focus.
+[[nodiscard]] base::unique_qptr<Ui::RpWidget> MakePassiveChatPreview(
+	QWidget *parent,
+	not_null<Data::Thread*> thread,
+	int height);
 
 } // namespace HistoryView

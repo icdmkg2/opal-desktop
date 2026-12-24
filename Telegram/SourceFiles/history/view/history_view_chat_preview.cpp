@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
 #include "ui/controls/userpic_button.h"
+#include "ui/widgets/menu/menu.h"
 #include "ui/widgets/menu/menu_item_base.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/elastic_scroll.h"
@@ -67,7 +68,10 @@ class Item final
 	, private ListDelegate
 	, private CornerButtonsDelegate {
 public:
-	Item(not_null<Ui::Menu::Menu*> parent, not_null<Data::Thread*> thread);
+	Item(
+		not_null<Ui::Menu::Menu*> parent,
+		not_null<Data::Thread*> thread,
+		int passiveHeight = 0);
 
 	[[nodiscard]] bool isEnabled() const override;
 
@@ -193,6 +197,7 @@ private:
 	bool cornerButtonsUnreadMayBeShown() override;
 	bool cornerButtonsHas(CornerButtonType type) override;
 
+	const int _passiveHeight = 0;
 	const not_null<Main::Session*> _session;
 	const not_null<Data::Thread*> _thread;
 	const std::shared_ptr<Data::RepliesList> _replies;
@@ -284,8 +289,12 @@ struct StatusFields {
 	});
 }
 
-Item::Item(not_null<Ui::Menu::Menu*> parent, not_null<Data::Thread*> thread)
+Item::Item(
+	not_null<Ui::Menu::Menu*> parent,
+	not_null<Data::Thread*> thread,
+	int passiveHeight)
 : Ui::Menu::ItemBase(parent, st::previewMenu.menu)
+, _passiveHeight(passiveHeight)
 , _session(&thread->session())
 , _thread(thread)
 , _replies(thread->asTopic() ? thread->asTopic()->replies() : nullptr)
@@ -324,7 +333,7 @@ bool Item::isEnabled() const {
 }
 
 int Item::contentHeight() const {
-	return st::previewMenu.maxHeight;
+	return _passiveHeight ? _passiveHeight : st::previewMenu.maxHeight;
 }
 
 void Item::setupTop() {
@@ -494,7 +503,9 @@ void Item::setupMarkRead() {
 	) | rpl::on_next([=] {
 		const auto state = _thread->chatListBadgesState();
 		const auto unread = (state.unreadCounter || state.unread);
-		const auto hidden = (_thread->asTopic() || _thread->asSublist())
+		const auto hidden = _passiveHeight
+			? true
+			: (_thread->asTopic() || _thread->asSublist())
 			? (!unread)
 			: (_thread->peer()->isForum()
 				|| _thread->peer()->amMonoforumAdmin());
@@ -607,9 +618,11 @@ void Item::setupHistory() {
 
 	_inner->setAttribute(Qt::WA_TransparentForMouseEvents);
 
-	crl::on_main(this, [=] {
-		_inner->setFocus();
-	});
+	if (!_passiveHeight) {
+		crl::on_main(this, [=] {
+			_inner->setFocus();
+		});
+	}
 }
 
 void Item::setupAboutView() {
@@ -1082,6 +1095,43 @@ ChatPreview MakeChatPreview(
 	Ui::Platform::ActivateDirectManipulation(menu);
 #endif
 
+	return result;
+}
+
+base::unique_qptr<Ui::RpWidget> MakePassiveChatPreview(
+		QWidget *parent,
+		not_null<Data::Thread*> thread,
+		int height) {
+	auto result = base::make_unique_q<Ui::RpWidget>(parent);
+	const auto raw = result.get();
+	raw->setAttribute(Qt::WA_TransparentForMouseEvents);
+	const auto menu = Ui::CreateChild<Ui::Menu::Menu>(
+		raw,
+		st::previewMenu.menu);
+	menu->addAction(base::make_unique_q<Item>(menu, thread, height));
+	menu->move(0, 0);
+	raw->resize(st::previewMenu.menu.widthMin, height);
+
+	const auto radius = st::previewMenu.radius;
+	auto path = QPainterPath();
+	path.addRoundedRect(QRectF(raw->rect()), radius, radius);
+	raw->setMask(QRegion(path.toFillPolygon().toPolygon()));
+	const auto border = Ui::CreateChild<Ui::RpWidget>(raw);
+	border->setAttribute(Qt::WA_TransparentForMouseEvents);
+	border->setGeometry(raw->rect());
+	border->paintRequest() | rpl::on_next([=] {
+		auto p = QPainter(border);
+		auto hq = PainterHighQualityEnabler(p);
+		auto color = st::windowSubTextFg->c;
+		color.setAlphaF(color.alphaF() * 0.35);
+		p.setPen(QPen(color, 1.));
+		p.setBrush(Qt::NoBrush);
+		p.drawRoundedRect(
+			QRectF(border->rect()).marginsRemoved({ 0.5, 0.5, 0.5, 0.5 }),
+			radius,
+			radius);
+	}, border->lifetime());
+	border->raise();
 	return result;
 }
 

@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_palette.h"
 #include "opal/opal_lang.h"
+#include "opal/opal_chat_tabs.h"
+#include "opal/opal_reminders.h"
 
 #include <QtGui/QShortcut>
 
@@ -134,6 +136,20 @@ struct Item {
 		.icon = &st::menuIconFave,
 		.action = [=] { ShowBookmarksBox(controller); },
 	});
+	result.push_back({
+		.title = Opal::Tr(u"Reminders"_q),
+		.keywords = Opal::Tr(u"remind reminder alarm later message"_q),
+		.icon = &st::menuIconSchedule,
+		.action = [=] { ShowRemindersBox(controller); },
+	});
+	if (HasClosedTabs(controller)) {
+		result.push_back({
+			.title = Opal::Tr(u"Reopen closed tab"_q),
+			.keywords = Opal::Tr(u"tabs restore undo closed"_q),
+			.icon = &st::menuIconRestore,
+			.action = [=] { ReopenClosedTab(controller); },
+		});
+	}
 	result.push_back({
 		.title = Opal::Tr(u"Hidden chats"_q),
 		.keywords = Opal::Tr(u"hidden locked private secret"_q),

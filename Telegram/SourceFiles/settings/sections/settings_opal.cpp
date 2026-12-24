@@ -1677,6 +1677,11 @@ void SetupInterface(
 		st::menuIconNewWindow);
 	AddToggle(
 		container,
+		Opal::Tr(u"Preview chats when hovering their tabs"_q),
+		Option::ChatTabPreview,
+		st::menuIconShowInChat);
+	AddToggle(
+		container,
 		Opal::Tr(u"Hide stories above chats"_q),
 		Option::HideStories,
 		st::menuIconStoriesArchived);

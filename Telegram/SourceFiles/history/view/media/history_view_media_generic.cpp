@@ -900,7 +900,11 @@ void StickerWithBadgePart::paintBadge(
 void StickerWithBadgePart::validateBadge(
 		const PaintContext &context) const {
 	const auto stm = context.messageStyle();
-	const auto &badgeFg = st::premiumButtonFg->c;
+	const auto &badgeFg = (_colorOverride || !context.outbg)
+		? st::premiumButtonFg->c
+		: context.selected()
+		? context.st->historyFileOutIconFgSelected()->c
+		: context.st->historyFileOutIconFg()->c;
 	const auto &badgeBorder = stm->msgBg->c;
 	if (!_badge.isNull()
 		&& _badgeFg == badgeFg

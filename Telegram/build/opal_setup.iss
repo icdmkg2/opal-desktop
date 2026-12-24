@@ -8,7 +8,7 @@
 ; touches an installed Telegram Desktop or its tdata.
 
 #define MyAppName "Opal"
-#define MyAppVersion "1.3.3"
+#define MyAppVersion "1.4"
 #define MyAppPublisher "Opal contributors"
 #define MyAppURL "https://github.com/icdmkg2/opal-desktop"
 #define MyAppExeName "Opal.exe"

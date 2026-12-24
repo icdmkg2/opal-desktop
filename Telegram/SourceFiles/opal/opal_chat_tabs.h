@@ -26,4 +26,9 @@ void SetupChatTabs(
 	not_null<Window::SessionController*> controller,
 	rpl::producer<int> topSkip = rpl::single(0));
 
+// The tabs closed in this window, the last one first.
+[[nodiscard]] bool HasClosedTabs(
+	not_null<Window::SessionController*> controller);
+bool ReopenClosedTab(not_null<Window::SessionController*> controller);
+
 } // namespace Opal

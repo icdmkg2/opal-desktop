@@ -165,6 +165,9 @@ public:
 		return _palette.get();
 	}
 
+	// Opal: for a theme made from another one with its own colors.
+	void setPalette(std::unique_ptr<style::palette> palette);
+
 	void setBackground(ChatThemeBackground &&background);
 	void updateBackgroundImageFrom(ChatThemeBackground &&background);
 	[[nodiscard]] const ChatThemeBackground &background() const {

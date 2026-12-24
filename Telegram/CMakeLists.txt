@@ -2234,6 +2234,8 @@ PRIVATE
     opal/opal_palette.cpp
     opal/opal_palette.h
     opal/opal_recurring.cpp
+    opal/opal_reminders.cpp
+    opal/opal_reminders.h
     opal/opal_recurring.h
     opal/opal_updater.cpp
     opal/opal_updater.h
@@ -2241,6 +2243,8 @@ PRIVATE
     opal/opal_vault.h
     opal/opal_welcome.cpp
     opal/opal_welcome.h
+    opal/opal_chat_color.cpp
+    opal/opal_chat_color.h
     opal/opal_chat_lock.cpp
     opal/opal_chat_lock.h
     opal/opal_folder_tags.cpp

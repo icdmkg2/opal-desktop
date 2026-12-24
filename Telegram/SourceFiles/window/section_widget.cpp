@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/section_widget.h"
+
+#include "opal/opal_chat_color.h"
 #include "opal/opal_aurora.h"
 
 #include "boxes/premium_preview_box.h"
@@ -605,7 +607,7 @@ auto ChatThemeValueFromPeer(
 	}) | rpl::flatten_latest(
 	) | rpl::distinct_until_changed();
 
-	return rpl::combine(
+	auto result = rpl::combine(
 		std::move(cloud),
 		controller->peerThemeOverrideValue()
 	) | rpl::map([=](
@@ -616,6 +618,7 @@ auto ChatThemeValueFromPeer(
 			? std::move(overriden.theme)
 			: std::move(cloud);
 	});
+	return Opal::ChatColoredTheme(peer, std::move(result));
 }
 
 bool ShowSendPremiumError(

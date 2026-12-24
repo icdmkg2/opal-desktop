@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_history.h"
 #include "opal/opal_lang.h"
+#include "opal/opal_reminders.h"
 #include "base/timer.h"
 #include "core/click_handler_types.h"
 #include "base/zlib_help.h"
@@ -860,9 +861,7 @@ void AddMessageMenuActions(
 						"even if the message is deleted."_q));
 			},
 			&st::menuIconLock);
-		menu->addAction(Opal::Tr(u"Remind me"_q), [=] {
-			ShowReminderBox(controller, item);
-		}, &st::menuIconSchedule);
+		AddReminderMenu(menu, item, controller);
 	}
 	if (item->isRegular() && Enabled(Option::ShowIds)) {
 		const auto session = &item->history()->session();

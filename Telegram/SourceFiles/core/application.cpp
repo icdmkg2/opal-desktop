@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 
 #include "data/data_abstract_structure.h"
+#include "opal/opal_chat_tabs.h"
 #include "opal/opal_settings.h"
 #include "data/data_channel.h"
 #include "data/data_forum.h"
@@ -2236,6 +2237,13 @@ void Application::startShortcuts() {
 			return closeActiveWindow();
 		});
 		request->check(Command::ReopenClosedWindow) && request->handle([=] {
+			const auto window = activeWindow();
+			const auto controller = window
+				? window->sessionController()
+				: nullptr;
+			if (controller && Opal::ReopenClosedTab(controller)) {
+				return true;
+			}
 			return _savedWindows && _savedWindows->reopenLastClosed();
 		});
 		request->check(Command::CloseOtherWindows) && request->handle([=] {

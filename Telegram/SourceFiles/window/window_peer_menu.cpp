@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_media_download.h"
 #include "opal/opal_admin.h"
 #include "opal/opal_chat_tools.h"
+#include "opal/opal_chat_color.h"
 #include "opal/opal_chat_lock.h"
 #include "opal/opal_ghost.h"
 #include "opal/opal_split.h"
@@ -2083,6 +2084,13 @@ void Filler::fillHistoryActions() {
 		_addAction(Opal::Tr(u"Download all media"_q), [=] {
 			Opal::DownloadAllMedia(controller, peer);
 		}, &st::menuIconDownload);
+	}
+	if (!_thread->asTopic() && !_peer->isBroadcast()) {
+		const auto controller = _controller;
+		const auto peer = _peer;
+		_addAction(Opal::Tr(u"Chat color"_q), [=] {
+			Opal::ShowChatColorBox(controller, peer);
+		}, &st::menuIconPalette);
 	}
 	if (!_thread->asTopic()) {
 		const auto controller = _controller;

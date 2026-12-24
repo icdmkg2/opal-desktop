@@ -586,6 +586,10 @@ void ChatTheme::adjust(const style::color &my, const style::colorizer &by) {
 	}
 }
 
+void ChatTheme::setPalette(std::unique_ptr<style::palette> palette) {
+	_palette = std::move(palette);
+}
+
 void ChatTheme::setBackground(ChatThemeBackground &&background) {
 	_mutableBackground = std::move(background);
 	_backgroundAverage = CountBackgroundAverage(_mutableBackground);

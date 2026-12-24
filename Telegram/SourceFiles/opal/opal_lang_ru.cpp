@@ -1459,6 +1459,12 @@ void FillRussian(QHash<QString, QString> &map) {
 		u"Pin and unpin"_q,
 		u"Закрепить и открепить"_q);
 	map.insert(
+		u"Pin tab"_q,
+		u"Закрепить вкладку"_q);
+	map.insert(
+		u"Unpin tab"_q,
+		u"Открепить вкладку"_q);
+	map.insert(
 		u"Pink blossoms, rounder bubbles, light glass."_q,
 		u"Розовые цветы, более круглые пузыри, светлое стекло."_q);
 	map.insert(
@@ -2502,6 +2508,96 @@ void FillRussian(QHash<QString, QString> &map) {
 	map.insert(
 		u"Shows folder tags under chat names and lets you pick a tag color in each folder's settings. The colors are kept on this PC only, so other devices don't see them."_q,
 		u"Показывает теги папок под названиями чатов и позволяет выбрать цвет тега в настройках каждой папки. Цвета хранятся только на этом ПК, другие устройства их не видят."_q);
+	map.insert(
+		u"Chat color"_q,
+		u"Цвет чата"_q);
+	map.insert(
+		u"The color of your bubbles in this chat. Only you see it."_q,
+		u"Цвет ваших сообщений в этом чате. Его видите только вы."_q);
+	map.insert(
+		u"Custom"_q,
+		u"Свой"_q);
+	map.insert(
+		u"A message in a locked or hidden chat."_q,
+		u"Сообщение в заблокированном или скрытом чате."_q);
+	map.insert(
+		u"Reminder"_q,
+		u"Напоминание"_q);
+	map.insert(
+		u"Reminders"_q,
+		u"Напоминания"_q);
+	map.insert(
+		u"Open message"_q,
+		u"Открыть сообщение"_q);
+	map.insert(
+		u"In 10 minutes"_q,
+		u"Через 10 минут"_q);
+	map.insert(
+		u"In 20 minutes"_q,
+		u"Через 20 минут"_q);
+	map.insert(
+		u"In 1 hour"_q,
+		u"Через час"_q);
+	map.insert(
+		u"In 3 hours"_q,
+		u"Через 3 часа"_q);
+	map.insert(
+		u"Tomorrow at 9:00"_q,
+		u"Завтра в 9:00"_q);
+	map.insert(
+		u"Pick a time\u2026"_q,
+		u"Выбрать время\u2026"_q);
+	map.insert(
+		u"Through Saved Messages\u2026"_q,
+		u"Через Избранное\u2026"_q);
+	map.insert(
+		u"Reminder set for %1."_q,
+		u"Напоминание установлено на %1."_q);
+	map.insert(
+		u"No reminders yet. Right-click a message and choose Remind me."_q,
+		u"Напоминаний пока нет. Нажмите на сообщение правой кнопкой и выберите «Напомнить»."_q);
+	map.insert(
+		u"Reminders come while Opal is running, the missed ones when it starts. Click one to remove it."_q,
+		u"Напоминания приходят, пока Opal запущен, а пропущенные — при запуске. Нажмите на напоминание, чтобы удалить его."_q);
+	map.insert(
+		u"remind reminder alarm later message"_q,
+		u"remind reminder alarm later message напоминание напомнить сообщение"_q);
+	map.insert(
+		u"Preview chats when hovering their tabs"_q,
+		u"Показывать чат при наведении на вкладку"_q);
+	map.insert(
+		u"Reopen closed tab"_q,
+		u"Вернуть закрытую вкладку"_q);
+	map.insert(
+		u"tabs restore undo closed"_q,
+		u"tabs restore undo closed вкладка вернуть закрытая"_q);
+	map.insert(
+		u"New tab group"_q,
+		u"Новая группа вкладок"_q);
+	map.insert(
+		u"New tab group\u2026"_q,
+		u"Новая группа вкладок\u2026"_q);
+	map.insert(
+		u"Edit tab group"_q,
+		u"Изменить группу вкладок"_q);
+	map.insert(
+		u"Edit group\u2026"_q,
+		u"Изменить группу\u2026"_q);
+	map.insert(
+		u"Group name"_q,
+		u"Название группы"_q);
+	map.insert(
+		u"Move to group"_q,
+		u"В группу"_q);
+	map.insert(
+		u"Remove from group"_q,
+		u"Убрать из группы"_q);
+	map.insert(
+		u"Ungroup tabs"_q,
+		u"Разгруппировать"_q);
+	map.insert(
+		u"Close group"_q,
+		u"Закрыть группу"_q);
 }
 
 } // namespace Opal::details

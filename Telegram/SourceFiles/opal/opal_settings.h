@@ -75,6 +75,7 @@ enum class Option {
 	NightSchedule,
 	CompactDensity,
 	LocalFolderTags,
+	ChatTabPreview,
 };
 
 enum class Number {

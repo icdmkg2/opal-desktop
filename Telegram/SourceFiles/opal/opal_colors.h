@@ -9,6 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QJsonObject>
 
+namespace style {
+class palette;
+} // namespace style
+
 namespace Opal {
 
 // The client colors a user can pick, kept apart for day and night mode
@@ -52,5 +56,8 @@ struct ColorPreset {
 void ImportCustomColors(const QJsonObject &object);
 
 void StartColors();
+
+// Recolors outgoing bubbles of one palette, with everything on them.
+void ApplyOutgoingBubbleColor(style::palette &palette, QColor color);
 
 } // namespace Opal

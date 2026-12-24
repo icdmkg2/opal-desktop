@@ -23,6 +23,14 @@ namespace {
 // The theme color the accent picker replaces.
 constexpr auto kAccentKey = "windowActiveTextFg";
 
+// Low enough to leave the light themes' own colors alone.
+constexpr auto kMinLinkContrast = 2.5;
+constexpr auto kMinShapeContrast = 1.7;
+constexpr auto kInactiveWaveformRatio = 0.5;
+
+const auto kLightText = QColor(255, 255, 255);
+const auto kDarkText = QColor(0x1d, 0x16, 0x36);
+
 const auto kSlotKeys = std::array<QString, kColorSlotsCount>{
 	u"accent"_q,
 	u"out_bubble"_q,
@@ -192,6 +200,147 @@ void FixText(
 	desired[position] = replaced;
 }
 
+// Sets the outgoing bubble color, if any, and keeps what is drawn on the
+// bubble visible.
+void FixOutgoing(
+		std::vector<QColor> &desired,
+		const std::optional<QColor> &out) {
+	// White while it is readable, so everything on a bubble matches.
+	const auto foreground = [](const QColor &background) {
+		return (Ui::CountContrast(kLightText, background) >= 3.)
+			? kLightText
+			: kDarkText;
+	};
+	if (out) {
+		const auto fg = foreground(*out);
+		const auto away = (fg == kLightText)
+			? QColor(0, 0, 0)
+			: QColor(255, 255, 255);
+		auto faded = fg;
+		faded.setAlphaF(0.75);
+		SetDesired(desired, "msgOutBg", *out);
+		SetDesired(desired, "msgOutBgSelected", Mix(*out, away, 0.18));
+		for (const auto name : {
+			"historyTextOutFg",
+			"historyTextOutFgSelected",
+			"historyFileNameOutFg",
+			"historyFileNameOutFgSelected",
+			"msgOutServiceFg",
+			"msgOutServiceFgSelected",
+			"historyOutIconFg",
+			"historyOutIconFgSelected",
+			"historySendingOutIconFg",
+			"msgOutReplyBarColor",
+			"msgOutReplyBarSelColor",
+		}) {
+			SetDesired(desired, name, fg);
+		}
+		for (const auto name : {
+			"msgOutDateFg",
+			"msgOutDateFgSelected",
+			"mediaOutFg",
+			"mediaOutFgSelected",
+		}) {
+			SetDesired(desired, name, faded);
+		}
+	}
+	// Check the final palette, including accent changes and cached themes.
+	const auto ensureContrast = [&](
+			const char *name,
+			const char *bg,
+			float64 floor) {
+		const auto i = Position(name);
+		const auto j = Position(bg);
+		if (i < 0 || j < 0) {
+			return false;
+		}
+		const auto &background = desired[j];
+		const auto visible = Mix(background, desired[i], desired[i].alphaF());
+		if (Ui::CountContrast(visible, background) >= floor) {
+			return false;
+		}
+		desired[i] = foreground(background);
+		return true;
+	};
+	ensureContrast("historyOutIconFg", "msgOutBg", 3.);
+	ensureContrast("historyOutIconFgSelected", "msgOutBgSelected", 3.);
+	ensureContrast("historySendingOutIconFg", "msgOutBg", 3.);
+
+	// Links, bot commands, monospace and file buttons.
+	// Once the normal color had to change, the selected one follows easier.
+	const auto ensureTextContrast = [&](
+			const char *name,
+			const char *selected) {
+		const auto replaced = ensureContrast(
+			name,
+			"msgOutBg",
+			kMinLinkContrast);
+		ensureContrast(
+			selected,
+			"msgOutBgSelected",
+			replaced ? 3. : kMinLinkContrast);
+	};
+	ensureTextContrast("historyLinkOutFg", "historyLinkOutFgSelected");
+	ensureTextContrast(
+		"msgFileThumbLinkOutFg",
+		"msgFileThumbLinkOutFgSelected");
+	ensureTextContrast("msgOutMonoFg", "msgOutMonoFgSelected");
+
+	// Voice messages and files: the round button, then the waveform.
+	const auto ensureMediaContrast = [&](
+			const char *bubble,
+			const char *button,
+			const char *icon,
+			const char *radial,
+			const char *active,
+			const char *inactive) {
+		const auto background = Position(bubble);
+		if (background < 0) {
+			return;
+		}
+		if (out) {
+			// Made for the previous bubble color, maybe already replaced.
+			const auto fg = foreground(desired[background]);
+			SetDesired(desired, button, fg);
+			SetDesired(desired, active, fg);
+		}
+		const auto buttonReplaced = ensureContrast(
+			button,
+			bubble,
+			kMinShapeContrast) || out.has_value();
+		if (buttonReplaced) {
+			// The glyph is cut out of the button in the bubble color.
+			SetDesired(desired, icon, desired[background]);
+			SetDesired(desired, radial, desired[background]);
+		}
+		const auto activeReplaced = ensureContrast(
+			active,
+			bubble,
+			kMinShapeContrast);
+		const auto played = Position(active);
+		if (played >= 0 && (buttonReplaced || activeReplaced)) {
+			SetDesired(desired, inactive, Mix(
+				desired[background],
+				desired[played],
+				kInactiveWaveformRatio));
+		}
+	};
+	ensureMediaContrast(
+		"msgOutBg",
+		"msgFileOutBg",
+		"historyFileOutIconFg",
+		"historyFileOutRadialFg",
+		"msgWaveformOutActive",
+		"msgWaveformOutInactive");
+	ensureMediaContrast(
+		"msgOutBgSelected",
+		"msgFileOutBgSelected",
+		"historyFileOutIconFgSelected",
+		"historyFileOutRadialFgSelected",
+		"msgWaveformOutActiveSelected",
+		"msgWaveformOutInactiveSelected");
+}
+
 void Apply() {
 	if (Applying) {
 		return;
@@ -212,8 +361,8 @@ void Apply() {
 
 	auto desired = Originals;
 	const auto &slots = Current();
-	const auto light = QColor(255, 255, 255);
-	const auto dark = QColor(0x1d, 0x16, 0x36);
+	const auto light = kLightText;
+	const auto dark = kDarkText;
 
 	if (const auto accent = slots[int(ColorSlot::Accent)]) {
 		const auto base = Position(kAccentKey);
@@ -240,30 +389,7 @@ void Apply() {
 			}
 		}
 	}
-	if (const auto out = slots[int(ColorSlot::OutBubble)]) {
-		SetDesired(desired, "msgOutBg", *out);
-		SetDesired(desired, "msgOutBgSelected", Shade(*out, 0.12));
-		FixText(desired, "historyTextOutFg", *out, light, dark);
-		FixText(desired, "msgOutDateFg", *out, light, dark);
-		FixText(desired, "msgOutServiceFg", *out, light, dark);
-	}
-	// Check the final palette, including accent changes and cached themes.
-	const auto ensureStatusContrast = [&](const char *icon, const char *bg) {
-		const auto i = Position(icon);
-		const auto j = Position(bg);
-		if (i < 0 || j < 0) {
-			return;
-		}
-		const auto &background = desired[j];
-		const auto visible = Mix(background, desired[i], desired[i].alphaF());
-		if (Ui::CountContrast(visible, background) < 3.) {
-			desired[i] = (Ui::CountContrast(light, background)
-				> Ui::CountContrast(dark, background)) ? light : dark;
-		}
-	};
-	ensureStatusContrast("historyOutIconFg", "msgOutBg");
-	ensureStatusContrast("historyOutIconFgSelected", "msgOutBgSelected");
-	ensureStatusContrast("historySendingOutIconFg", "msgOutBg");
+	FixOutgoing(desired, slots[int(ColorSlot::OutBubble)]);
 	if (const auto in = slots[int(ColorSlot::InBubble)]) {
 		SetDesired(desired, "msgInBg", *in);
 		SetDesired(desired, "msgInBgSelected", Shade(*in, 0.12));
@@ -312,6 +438,28 @@ void Apply() {
 }
 
 } // namespace
+
+void ApplyOutgoingBubbleColor(style::palette &palette, QColor color) {
+	CollectNames();
+	const auto count = int(Names.size());
+	auto was = std::vector<QColor>(count);
+	for (auto i = 0; i != count; ++i) {
+		was[i] = Normal(palette.colorAtIndex(Indices[i])->c);
+	}
+	auto desired = was;
+	FixOutgoing(desired, color);
+	for (auto i = 0; i != count; ++i) {
+		const auto want = Normal(desired[i]);
+		if (want.rgba() != was[i].rgba()) {
+			palette.setColor(
+				Names[i],
+				uchar(want.red()),
+				uchar(want.green()),
+				uchar(want.blue()),
+				uchar(want.alpha()));
+		}
+	}
+}
 
 QString ColorSlotTitle(ColorSlot slot) {
 	return Opal::Tr(kSlotTitles[int(slot)]);

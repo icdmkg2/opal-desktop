@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_palette.h"
 #include "opal/opal_history.h"
 #include "opal/opal_privacy.h"
+#include "opal/opal_reminders.h"
 #include "ui/chat/chat_style_radius.h"
 
 #include "base/timer.h"
@@ -51,7 +52,7 @@ struct NumberEntry {
 	Range range;
 };
 
-const auto kOptions = std::array<OptionEntry, 65>{ {
+const auto kOptions = std::array<OptionEntry, 66>{ {
 	{ Option::GhostReadReceipts, u"ghost_read_receipts"_q },
 	{ Option::GhostTyping, u"ghost_typing"_q },
 	{ Option::GhostOnline, u"ghost_online"_q },
@@ -117,6 +118,7 @@ const auto kOptions = std::array<OptionEntry, 65>{ {
 	{ Option::NightSchedule, u"night_schedule"_q, false },
 	{ Option::CompactDensity, u"compact_density"_q, false },
 	{ Option::LocalFolderTags, u"local_folder_tags"_q, false },
+	{ Option::ChatTabPreview, u"chat_tab_preview"_q, true },
 } };
 
 const auto kNumbers = std::array<NumberEntry, 16>{ {
@@ -595,6 +597,7 @@ void Start() {
 	StartCommandPalette();
 	StartKept();
 	StartGlobalHotkeys();
+	StartReminders();
 	static auto lifetime = rpl::lifetime();
 	lifetime.destroy();
 	GetValue(Number::BubbleRadius) | rpl::on_next([](int value) {
