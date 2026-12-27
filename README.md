@@ -346,6 +346,7 @@ Opal builds exactly like Telegram Desktop. See the upstream guides for [Windows]
    configure.bat x64 -D TDESKTOP_API_ID=YOUR_ID -D TDESKTOP_API_HASH=YOUR_HASH -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
    cmake --build ..\out --config Release --target Telegram -- /m:1 /p:CL_MPCount=1
    ```
+   For a memory-capped build that also prepares dependencies, run `Telegram\\build\\opal_windows.bat`. Pass `installer` to build Release and package `OpalSetup-x64-<version>.exe`.
 4. **Build the installer** (optional). Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then run:
    ```bat
    ISCC.exe Telegram\build\opal_setup.iss
