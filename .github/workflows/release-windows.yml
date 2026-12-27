@@ -97,6 +97,21 @@ jobs:
             ${{ steps.deps-key.outputs.prefix }}
             win64-libs-
 
+      - name: Patch yanked serde 1.0.229 pin in wallet-engine
+        shell: pwsh
+        run: |
+          $manifest = "${{ env.BUILD_ROOT }}\Libraries\win64\wallet-engine\Cargo.toml"
+          if (Test-Path $manifest) {
+            $text = Get-Content $manifest -Raw
+            if ($text -match 'serde = \{ version = "=1\.0\.229"') {
+              $text = $text -replace 'serde = \{ version = "=1\.0\.229"', 'serde = { version = "=1.0.230"'
+              Set-Content -Path $manifest -Value $text -NoNewline
+              Write-Host "Patched yanked serde =1.0.229 -> =1.0.230 in $manifest"
+            } else {
+              Write-Host "No yanked serde =1.0.229 pin found in $manifest"
+            }
+          }
+
       - name: Prepare Windows dependencies
         id: prepare
         if: steps.libs-restore.outputs.cache-matched-key != steps.deps-key.outputs.exact
