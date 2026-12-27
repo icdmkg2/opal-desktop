@@ -100,16 +100,24 @@ jobs:
       - name: Patch yanked serde 1.0.229 pin in wallet-engine
         shell: pwsh
         run: |
-          $manifest = "${{ env.BUILD_ROOT }}\Libraries\win64\wallet-engine\Cargo.toml"
-          if (Test-Path $manifest) {
-            $text = Get-Content $manifest -Raw
-            if ($text -match 'serde = \{ version = "=1\.0\.229"') {
-              $text = $text -replace 'serde = \{ version = "=1\.0\.229"', 'serde = { version = "=1.0.230"'
-              Set-Content -Path $manifest -Value $text -NoNewline
-              Write-Host "Patched yanked serde =1.0.229 -> =1.0.230 in $manifest"
-            } else {
-              Write-Host "No yanked serde =1.0.229 pin found in $manifest"
+          $libraries = "${{ env.BUILD_ROOT }}\Libraries\win64"
+          $manifest = Join-Path $libraries 'wallet-engine\Cargo.toml'
+          if (-not (Test-Path -LiteralPath $manifest)) {
+            $prepare = "${{ env.REPO_DIR }}\Telegram\build\prepare\win.bat"
+            $stages = @('wallet-engine')
+            if (-not (Test-Path -LiteralPath (Join-Path $libraries 'patches\wallet-engine.patch'))) {
+              $stages = @('patches') + $stages
             }
+            & $prepare silent @stages
+            if ($LASTEXITCODE -ne 0) {
+              throw 'Failed to prepare wallet-engine.'
+            }
+          }
+          $text = Get-Content -LiteralPath $manifest -Raw
+          if ($text -match 'serde = \{ version = "=1\.0\.229"') {
+            $text = $text -replace 'serde = \{ version = "=1\.0\.229"', 'serde = { version = "=1.0.230"'
+            Set-Content -LiteralPath $manifest -Value $text -NoNewline
+            Write-Host "Patched yanked serde =1.0.229 -> =1.0.230 in $manifest"
           }
 
       - name: Prepare Windows dependencies
