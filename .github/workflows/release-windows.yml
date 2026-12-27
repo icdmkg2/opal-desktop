@@ -14,23 +14,38 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: windows-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   build-windows:
     runs-on: windows-2022
-    timeout-minutes: 180
+    timeout-minutes: 350
     env:
       BUILD_ROOT: D:\TBuild
       REPO_DIR: D:\TBuild\tdesktop
       Platform: x64
+      SCCACHE_GHA_ENABLED: 'true'
 
     steps:
-      - name: Determine release tag
+      - name: Determine release tag & fail fast on missing secrets
         id: meta
         shell: pwsh
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:API_ID)) {
+            throw "Missing TDESKTOP_API_ID repository secret."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:API_HASH)) {
+            throw "Missing TDESKTOP_API_HASH repository secret."
+          }
           $tag = "${{ inputs.tag || github.ref_name }}"
           "tag=$tag" >> $env:GITHUB_OUTPUT
           Write-Host "Building Opal Windows installer for tag: $tag"
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}} | Format-Table
 
       - name: Check out repository
         uses: actions/checkout@v4
@@ -38,6 +53,18 @@ jobs:
           ref: ${{ inputs.tag || github.ref_name }}
           path: tdesktop
           submodules: recursive
+
+      - name: Compute dependency cache key
+        id: deps-key
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "$env:GITHUB_WORKSPACE\tdesktop\Telegram\build\prepare\prepare.py" -Algorithm SHA256).Hash.Substring(0, 16)
+          $exact = "win64-libs-$hash-complete"
+          $prefix = "win64-libs-$hash-"
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          "exact=$exact" >> $env:GITHUB_OUTPUT
+          "prefix=$prefix" >> $env:GITHUB_OUTPUT
+          Write-Host "Dependency cache key: $exact"
 
       - name: Move checkout to D:\TBuild\tdesktop
         shell: pwsh
@@ -55,22 +82,45 @@ jobs:
         with:
           arch: x64
 
-      - name: Cache Windows build libraries
-        uses: actions/cache@v4
-        id: libs-cache
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Restore Windows build libraries cache
+        uses: actions/cache/restore@v4
+        id: libs-restore
         with:
           path: |
             D:\TBuild\Libraries\win64
             D:\TBuild\ThirdParty
-          key: win64-libs-${{ hashFiles('**/Telegram/build/prepare/prepare.py') }}
+          key: ${{ steps.deps-key.outputs.exact }}
           restore-keys: |
+            ${{ steps.deps-key.outputs.prefix }}
             win64-libs-
 
       - name: Prepare Windows dependencies
-        if: steps.libs-cache.outputs.cache-hit != 'true'
+        id: prepare
+        if: steps.libs-restore.outputs.cache-matched-key != steps.deps-key.outputs.exact
         shell: cmd
         run: |
           call "${{ env.REPO_DIR }}\Telegram\build\prepare\win.bat" silent
+
+      - name: Save Windows build libraries cache (complete)
+        uses: actions/cache/save@v4
+        if: steps.prepare.outcome == 'success' && steps.libs-restore.outputs.cache-matched-key != steps.deps-key.outputs.exact
+        with:
+          path: |
+            D:\TBuild\Libraries\win64
+            D:\TBuild\ThirdParty
+          key: ${{ steps.deps-key.outputs.exact }}
+
+      - name: Save Windows build libraries cache (partial progress)
+        uses: actions/cache/save@v4
+        if: failure() && steps.prepare.outcome == 'failure'
+        with:
+          path: |
+            D:\TBuild\Libraries\win64
+            D:\TBuild\ThirdParty
+          key: ${{ steps.deps-key.outputs.prefix }}${{ github.run_id }}
 
       - name: Configure Opal (Release x64)
         shell: cmd
@@ -78,16 +128,15 @@ jobs:
           TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
           TDESKTOP_API_HASH: ${{ secrets.TDESKTOP_API_HASH }}
         run: |
-          if "%TDESKTOP_API_ID%"=="" (
-            echo ::error::Missing TDESKTOP_API_ID repository secret
-            exit /b 1
-          )
-          if "%TDESKTOP_API_HASH%"=="" (
-            echo ::error::Missing TDESKTOP_API_HASH repository secret
-            exit /b 1
-          )
           cd /d "${{ env.REPO_DIR }}\Telegram"
-          call configure.bat x64 -D TDESKTOP_API_ID=%TDESKTOP_API_ID% -D TDESKTOP_API_HASH=%TDESKTOP_API_HASH% -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
+          call configure.bat x64 ^
+            -D TDESKTOP_API_ID=%TDESKTOP_API_ID% ^
+            -D TDESKTOP_API_HASH=%TDESKTOP_API_HASH% ^
+            -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON ^
+            -D DESKTOP_APP_ENABLE_LTO=OFF ^
+            -D CMAKE_C_COMPILER_LAUNCHER=sccache ^
+            -D CMAKE_CXX_COMPILER_LAUNCHER=sccache
 
       - name: Build Opal (Release x64)
         shell: cmd
@@ -95,13 +144,19 @@ jobs:
           cd /d "${{ env.REPO_DIR }}"
           cmake --build out --config Release --target Telegram -- /m
 
+      - name: Show sccache stats
+        if: always()
+        shell: pwsh
+        run: |
+          sccache --show-stats
+
       - name: Ensure Inno Setup is installed
         shell: pwsh
         run: |
-          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
             choco install innosetup --yes --no-progress
           }
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             throw "ISCC.exe not found at $iscc"
           }
