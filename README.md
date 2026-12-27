@@ -331,27 +331,19 @@ Build from source using the [Linux guide](docs/building-linux.md). The executabl
 <summary><b>Windows build steps</b></summary>
 <br>
 
-Opal builds exactly like Telegram Desktop. See the upstream guides for [Windows](docs/building-win.md), [macOS](docs/building-mac.md) and [Linux](docs/building-linux.md) for toolchain setup.
+Use a persistent Windows checkout on a drive with room for Qt, WebRTC and the compiler outputs. Install Git, Python 3, Visual Studio with Desktop development with C++, MSVC v143 (14.44), the Windows SDK and CMake tools. Install [Inno Setup 6](https://jrsoftware.org/isinfo.php) for the installer.
 
-1. **Get your own API credentials** at [my.telegram.org](https://my.telegram.org) (see [docs/api_credentials.md](docs/api_credentials.md)). This repository contains none.
-2. **Clone and fetch submodules.** `Telegram/lib_ui` is vendored, because Opal changes it. The other submodules use the same commits as upstream.
-   ```sh
-   git clone https://github.com/icdmkg2/opal-desktop.git
-   cd opal-desktop
-   git submodule update --init --recursive
-   ```
-3. **Configure and build:**
-   ```bat
-   cd Telegram
-   configure.bat x64 -D TDESKTOP_API_ID=YOUR_ID -D TDESKTOP_API_HASH=YOUR_HASH -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
-   cmake --build ..\out --config Release --target Telegram -- /m:1 /p:CL_MPCount=1
-   ```
-   For a memory-capped build that also prepares dependencies, run `Telegram\\build\\opal_windows.bat`. Pass `installer` to build Release and package `OpalSetup-x64-<version>.exe`.
-4. **Build the installer** (optional). Install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then run:
-   ```bat
-   ISCC.exe Telegram\build\opal_setup.iss
-   ```
-   It writes `out\Release\OpalSetup-x64-<version>.exe`.
+From **Command Prompt**, choose a short path without spaces. The script detects Visual Studio 2026 Community. For other editions, start in an x64 Native Tools prompt with MSVC 14.44 selected.
+
+~~~bat
+git clone --recursive https://github.com/icdmkg2/opal-desktop.git D:\TBuild\tdesktop
+cd /d D:\TBuild\tdesktop
+Telegram\build\opal_windows.bat installer
+~~~
+
+Enter your [Telegram API credentials](docs/api_credentials.md) when prompted, or set TDESKTOP_API_ID and TDESKTOP_API_HASH in the current shell. Keep the build directory private. CMake caches the credentials.
+
+The installer lands in **out\Release**. Omit **installer** for Debug. Rerun the same command after an interruption. Keep the sibling Libraries and ThirdParty directories and the checkout’s out directory to reuse completed work. The script limits compiler concurrency. Some dependency tools manage their own workers, so memory usage can still vary.
 
 **Where things are:** Opal's code lives in `Telegram/SourceFiles/opal/`. The settings page is `settings/sections/settings_opal.cpp`, and the style values are in `ui/opal.style`.
 

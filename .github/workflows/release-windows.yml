@@ -165,6 +165,7 @@ jobs:
         shell: cmd
         run: |
           cd /d "${{ env.REPO_DIR }}"
+          set "_CL_=%_CL_% /MP1"
           cmake --build out --config Release --target Telegram -- /m:1 /p:CL_MPCount=1
 
       - name: Show sccache stats
@@ -208,4 +209,10 @@ jobs:
           if (-not $setup) {
             throw "Installer not found in out\Release"
           }
-          gh release upload $tag $setup.FullName --clobber --repo "${{ github.repository }}"
+          $assets = gh release view $tag --repo "${{ github.repository }}" --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0) { throw "Cannot read release $tag" }
+          if ($assets -contains $setup.Name) {
+            Write-Host "Keeping the published installer. The new build is available as a workflow artifact."
+            exit 0
+          }
+          gh release upload $tag $setup.FullName --repo "${{ github.repository }}"
