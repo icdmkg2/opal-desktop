@@ -165,7 +165,7 @@ jobs:
         shell: cmd
         run: |
           cd /d "${{ env.REPO_DIR }}"
-          cmake --build out --config Release --target Telegram -- /m:2
+          cmake --build out --config Release --target Telegram -- /m:1 /p:CL_MPCount=1
 
       - name: Show sccache stats
         if: always()
