@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwindow.h"
 #include "mtproto/mtproto_dc_options.h"
+#include "opal/opal_lang.h"
 #include "storage/localstorage.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
@@ -278,6 +279,9 @@ void Widget::createLanguageLink() {
 			this,
 			object_ptr<Ui::LinkButton>(this, text));
 		_changeLanguage->hide(anim::type::instant);
+		if (getStep()->hasCover()) {
+			_changeLanguage->entity()->setColorOverride(QColor(0xD8, 0xBF, 0xFF));
+		}
 		_changeLanguage->entity()->setClickedCallback([=] {
 			Lang::CurrentCloudManager().switchToLanguage(languageId);
 		});
@@ -360,6 +364,18 @@ void Widget::setupStep() {
 			updateControlsGeometry();
 			_next->toggle(wasShown, anim::type::instant);
 		}
+		const auto cover = getStep()->hasCover();
+		_next->entity()->setBrushOverride(cover
+			? std::optional<QBrush>(QColor(0xA8, 0x91, 0xFF))
+			: std::nullopt);
+		_next->entity()->setTextFgOverride(cover
+			? std::optional(QColor(0x15, 0x0E, 0x2C))
+			: std::nullopt);
+		if (_changeLanguage) {
+			_changeLanguage->entity()->setColorOverride(cover
+				? std::optional(QColor(0xD8, 0xBF, 0xFF))
+				: std::nullopt);
+		}
 	}, getStep()->lifetime());
 
 	getStep()->nextButtonFocusRequests() | rpl::on_next([=] {
@@ -415,7 +431,8 @@ void Widget::historyMove(StackAction action, Animate animate) {
 	}
 	_back->toggle(getStep()->hasBack(), anim::type::normal);
 
-	auto stepHasCover = getStep()->hasCover();
+	const auto stepHasCover = getStep()->hasCover();
+	_connecting->setForceHidden(stepHasCover);
 	_settings->toggle(!stepHasCover, anim::type::normal);
 	if (_testModeLabel) {
 		_testModeLabel->toggle(!stepHasCover, anim::type::normal);
@@ -707,8 +724,8 @@ void Widget::showControls() {
 	setupNextButton();
 	_next->toggle(_nextShown, anim::type::instant);
 	_nextShownAnimation.stop();
-	_connecting->setForceHidden(false);
-	auto hasCover = getStep()->hasCover();
+	const auto hasCover = getStep()->hasCover();
+	_connecting->setForceHidden(hasCover);
 	_settings->toggle(!hasCover, anim::type::instant);
 	if (_testModeLabel) {
 		_testModeLabel->toggle(!hasCover, anim::type::instant);
@@ -859,7 +876,10 @@ void Widget::updateControlsGeometry() {
 	if (_changeLanguage) {
 		_changeLanguage->moveToLeft(
 			(width() - _changeLanguage->width()) / 2,
-			_next->y() + _next->height() + _changeLanguage->height());
+			getStep()->hasCover()
+				? getStep()->contentTop() + st::introCoverCreditTop
+					+ 2 * _changeLanguage->height()
+				: _next->y() + _next->height() + _changeLanguage->height());
 	}
 	if (_resetAccount) {
 		_resetAccount->moveToLeft(

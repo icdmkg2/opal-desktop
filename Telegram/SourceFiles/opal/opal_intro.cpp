@@ -9,7 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/event_filter.h"
 #include "lottie/lottie_icon.h"
-#include "opal/opal_icons.h"
 #include "ui/abstract_button.h"
 #include "ui/effects/animations.h"
 #include "ui/painter.h"
@@ -261,18 +260,26 @@ QRect ScaleToHeader(QPainter &p, not_null<QWidget*> widget, int size) {
 
 } // namespace
 
-object_ptr<Ui::RpWidget> CreateIntroLogo(QWidget *parent) {
+object_ptr<Ui::RpWidget> CreateIntroPhoneEmoji(QWidget *parent) {
 	auto result = object_ptr<Ui::RpWidget>(parent);
 	const auto raw = result.data();
 	const auto size = st::introHeaderSize;
 	raw->resize(size, size);
-	struct State {
-		QImage icon;
-		int version = -1;
-	};
-	const auto state = raw->lifetime().make_state<State>();
+	const auto side = S(100);
+	const auto sticker = raw->lifetime().make_state<
+		std::unique_ptr<Lottie::Icon>>(Lottie::MakeIcon({
+			.name = u"phone"_q,
+			.sizeOverride = QSize(side, side),
+			.limitFps = true,
+		}));
 	style::PaletteChanged() | rpl::on_next([=] {
 		raw->update();
+	}, raw->lifetime());
+	raw->shownValue() | rpl::filter(rpl::mappers::_1) | rpl::on_next([=] {
+		const auto icon = sticker->get();
+		if (icon->valid()) {
+			icon->animate([=] { raw->update(); }, 0, icon->framesCount() - 1);
+		}
 	}, raw->lifetime());
 	raw->paintRequest() | rpl::on_next([=] {
 		auto p = QPainter(raw);
@@ -280,32 +287,10 @@ object_ptr<Ui::RpWidget> CreateIntroLogo(QWidget *parent) {
 		p.setRenderHint(QPainter::SmoothPixmapTransform);
 		const auto full = ScaleToHeader(p, raw, size);
 		PaintGlow(p, QRectF(full), 1.);
-
-		const auto side = S(76);
-		const auto ratio = style::DevicePixelRatio();
-		if (state->version != AppIconVersion()
-			|| state->icon.width() != side * ratio) {
-			state->version = AppIconVersion();
-			state->icon = AppIconImage(false).scaled(
-				QSize(side, side) * ratio,
-				Qt::IgnoreAspectRatio,
-				Qt::SmoothTransformation);
-			state->icon.setDevicePixelRatio(ratio);
+		const auto icon = sticker->get();
+		if (icon->valid()) {
+			icon->paintInCenter(p, full);
 		}
-		const auto target = QRect(
-			(full.width() - side) / 2,
-			(full.height() - side) / 2,
-			side,
-			side);
-		// A soft shadow under the icon.
-		p.setPen(Qt::NoPen);
-		p.setBrush(QColor(0, 0, 0, 40));
-		p.drawRoundedRect(
-			QRectF(target).translated(0, S(4)).marginsRemoved(
-				{ 4., 4., 4., 4. }),
-			side * 0.24,
-			side * 0.24);
-		p.drawImage(target, state->icon);
 	}, raw->lifetime());
 	return result;
 }

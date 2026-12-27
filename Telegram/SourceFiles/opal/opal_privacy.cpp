@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_privacy.h"
 #include "opal/opal_lang.h"
 
+#include "base/platform/base_platform_info.h"
 #include "base/timer.h"
 #include "core/application.h"
 #include "lang/lang_keys.h"
@@ -37,6 +38,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#elif !defined Q_OS_MAC
+#include "platform/linux/opal_x11_hotkey.h"
+#ifdef QT_DBUS_LIB
+#include "platform/linux/opal_shortcuts.h"
+#endif
+#ifdef OPAL_KGLOBALACCEL
+#include <KGlobalAccel>
+#include <QtDBus/QDBusConnectionInterface>
+#include <QtDBus/QDBusReply>
+#include <QtGui/QAction>
+#endif
 #endif // Q_OS_WIN
 
 namespace Opal {
@@ -224,6 +236,7 @@ struct HotkeyValue {
 	int modifiers = 0;
 	int key = 0;
 	QString text;
+	int keysym = 0;
 };
 
 struct HotkeyEntry {
@@ -280,6 +293,7 @@ const auto kHotkeysKey = u"hotkeys"_q;
 		.modifiers = object.value(u"mods"_q).toInt(),
 		.key = object.value(u"vk"_q).toInt(),
 		.text = object.value(u"text"_q).toString(),
+		.keysym = object.value(u"keysym"_q).toInt(),
 	};
 }
 
@@ -289,6 +303,9 @@ void Write(Hotkey hotkey, const HotkeyValue &value) {
 	object.insert(u"mods"_q, value.modifiers);
 	object.insert(u"vk"_q, value.key);
 	object.insert(u"text"_q, value.text);
+	if (value.keysym) {
+		object.insert(u"keysym"_q, value.keysym);
+	}
 	all.insert(EntryFor(hotkey).key, object);
 	SetStoredValue(kHotkeysKey, all);
 }
@@ -296,7 +313,32 @@ void Write(Hotkey hotkey, const HotkeyValue &value) {
 struct HotkeyState {
 	rpl::variable<QString> label;
 	bool registered = false;
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
+	std::unique_ptr<QObject> shortcut;
+#ifdef OPAL_KGLOBALACCEL
+	QAction *action = nullptr;
+#endif
+#endif
 };
+
+void Trigger(int id);
+
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
+#ifdef QT_DBUS_LIB
+ShortcutPortal *Portal = nullptr;
+#endif
+
+[[nodiscard]] bool HasKGlobalAccel() {
+#ifdef OPAL_KGLOBALACCEL
+	const auto service = QDBusConnection::sessionBus().interface();
+	return service && service->isServiceRegistered(
+		u"org.kde.kglobalaccel"_q).value();
+#else
+	return false;
+#endif
+}
+
+#endif
 
 [[nodiscard]] base::flat_map<Hotkey, HotkeyState> &States() {
 	static auto result = base::flat_map<Hotkey, HotkeyState>();
@@ -309,6 +351,14 @@ void Unregister(const HotkeyEntry &entry) {
 	if (state.registered) {
 		UnregisterHotKey(nullptr, entry.id);
 	}
+#elif !defined Q_OS_MAC
+	state.shortcut.reset();
+#ifdef OPAL_KGLOBALACCEL
+	if (state.action) {
+		KGlobalAccel::self()->removeAllShortcuts(state.action);
+		delete std::exchange(state.action, nullptr);
+	}
+#endif
 #endif // Q_OS_WIN
 	state.registered = false;
 }
@@ -327,6 +377,54 @@ void Register(const HotkeyEntry &entry) {
 		entry.id,
 		UINT(value.modifiers) | MOD_NOREPEAT,
 		UINT(value.key)) != FALSE);
+#elif !defined Q_OS_MAC
+	const auto id = entry.id;
+	auto modifiers = Qt::KeyboardModifiers();
+	if (value.modifiers & kModControl) {
+		modifiers |= Qt::ControlModifier;
+	}
+	if (value.modifiers & kModShift) {
+		modifiers |= Qt::ShiftModifier;
+	}
+	if (value.modifiers & kModAlt) {
+		modifiers |= Qt::AltModifier;
+	}
+	if (value.modifiers & kModWin) {
+		modifiers |= Qt::MetaModifier;
+	}
+	if (Platform::IsX11()) {
+		state.shortcut = GrabX11Hotkey(
+			value.keysym ? value.keysym : value.key,
+			modifiers,
+			[=] { crl::on_main([=] { Trigger(id); }); });
+		state.registered = (state.shortcut != nullptr);
+	}
+#ifdef OPAL_KGLOBALACCEL
+	else if (HasKGlobalAccel()) {
+		const auto sequence = QKeySequence(QKeyCombination(
+			modifiers,
+			Qt::Key(value.key)));
+		const auto action = state.action = new QAction(
+			Opal::Tr((entry.hotkey == Hotkey::ToggleWindow)
+				? u"Show or hide Opal"_q
+				: u"Panic key"_q),
+			QCoreApplication::instance());
+		const auto component = u"me.orreinis.opal"_q;
+		action->setObjectName(entry.key);
+		action->setProperty("componentName", component);
+		action->setProperty("componentDisplayName", u"Opal"_q);
+		action->setAutoRepeat(false);
+		QObject::connect(action, &QAction::triggered, action, [=] {
+			Trigger(id);
+		});
+		const auto accel = KGlobalAccel::self();
+		const auto available = KGlobalAccel::isGlobalShortcutAvailable(sequence)
+			|| accel->globalShortcut(component, entry.key).contains(sequence);
+		state.registered = available
+			&& accel->setShortcut(action, { sequence }, KGlobalAccel::NoAutoloading)
+			&& accel->globalShortcut(component, entry.key).contains(sequence);
+	}
+#endif
 #endif // Q_OS_WIN
 	state.label = state.registered
 		? value.text
@@ -436,7 +534,7 @@ public:
 		result += u"Shift+"_q;
 	}
 	if (modifiers & Qt::MetaModifier) {
-		result += u"Win+"_q;
+		result += Platform::IsWindows() ? u"Win+"_q : u"Super+"_q;
 	}
 	return result;
 }
@@ -519,7 +617,7 @@ void HotkeyField::paintEvent(QPaintEvent *e) {
 
 void HotkeyField::keyPressEvent(QKeyEvent *e) {
 	const auto key = e->key();
-	const auto vk = int(e->nativeVirtualKey());
+	const auto vk = Platform::IsWindows() ? int(e->nativeVirtualKey()) : key;
 	const auto modifiers = e->modifiers() & ~Qt::KeypadModifier;
 	if (!modifiers && key == Qt::Key_Escape) {
 		e->ignore();
@@ -538,7 +636,9 @@ void HotkeyField::keyPressEvent(QKeyEvent *e) {
 	} else if (!vk) {
 		return;
 	} else if (!modifiers && !IsFunctionKey(key, vk)) {
-		_hints.fire(Opal::Tr(u"Add Ctrl, Alt, Shift or Win to the key."_q));
+		_hints.fire(Opal::Tr(Platform::IsWindows()
+			? u"Add Ctrl, Alt, Shift or Win to the key."_q
+			: u"Add Ctrl, Alt, Shift or Super to the key."_q));
 		return;
 	}
 	_preview = QString();
@@ -546,6 +646,9 @@ void HotkeyField::keyPressEvent(QKeyEvent *e) {
 		.modifiers = NativeModifiers(modifiers),
 		.key = vk,
 		.text = ModifiersText(modifiers) + KeyText(key, vk),
+		.keysym = (Platform::IsLinux() && (key < Qt::Key_A || key > Qt::Key_Z))
+			? int(e->nativeVirtualKey())
+			: 0,
 	};
 	_hints.fire(QString());
 	update();
@@ -587,14 +690,27 @@ rpl::producer<QString> HotkeyLabelValue(Hotkey hotkey) {
 bool GlobalHotkeysSupported() {
 #ifdef Q_OS_WIN
 	return true;
-#else // Q_OS_WIN
+#elif defined Q_OS_MAC
 	return false;
+#else
+#ifdef QT_DBUS_LIB
+	if (Portal) {
+		return true;
+	}
+#endif
+	return Platform::IsX11() || HasKGlobalAccel();
 #endif // Q_OS_WIN
 }
 
 void ShowHotkeyBox(
 		not_null<Window::SessionController*> controller,
 		Hotkey hotkey) {
+#if !defined Q_OS_WIN && !defined Q_OS_MAC && defined QT_DBUS_LIB
+	if (Portal) {
+		Portal->configure();
+		return;
+	}
+#endif
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(rpl::single((hotkey == Hotkey::ToggleWindow)
 			? Opal::Tr(u"Show or hide Opal"_q)
@@ -634,6 +750,53 @@ void StartGlobalHotkeys() {
 #ifdef Q_OS_WIN
 	static auto filter = HotkeyFilter();
 	QCoreApplication::instance()->installNativeEventFilter(&filter);
+#elif !defined Q_OS_MAC
+#ifdef QT_DBUS_LIB
+	if (Platform::IsWayland() && !HasKGlobalAccel() && ShortcutPortal::Version()) {
+		const auto enabled = u"portal_shortcuts"_q;
+		auto bindings = ShortcutPortal::Bindings();
+		for (const auto &entry : Entries()) {
+			const auto toggle = (entry.hotkey == Hotkey::ToggleWindow);
+			auto properties = QVariantMap{
+				{ u"description"_q, Opal::Tr(toggle
+					? u"Show or hide Opal"_q
+					: u"Panic key"_q) },
+			};
+			if (toggle) {
+				properties.insert(u"preferred_trigger"_q, u"CTRL+ALT+o"_q);
+			}
+			bindings.push_back({ entry.key, properties });
+			States()[entry.hotkey].label = Opal::Tr(u"Off"_q);
+		}
+		Portal = new ShortcutPortal(QCoreApplication::instance(),
+			std::move(bindings),
+			[](QString id) {
+				for (const auto &entry : Entries()) {
+					if (entry.key == id && States()[entry.hotkey].registered) {
+						Trigger(entry.id);
+					}
+				}
+			},
+			[=](QMap<QString, QString> labels) {
+				for (const auto &entry : Entries()) {
+					auto &state = States()[entry.hotkey];
+					const auto label = labels.value(entry.key);
+					state.registered = !label.isEmpty();
+					state.label = state.registered ? label : Opal::Tr(u"Off"_q);
+				}
+				if (!labels.isEmpty()) {
+					SetStoredValue(enabled, true);
+				}
+			});
+		if (StoredValue(enabled).toBool()) {
+			Portal->configure();
+		}
+		return;
+	}
+#endif
+	QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, [] {
+		UnregisterAll();
+	});
 #endif // Q_OS_WIN
 	RegisterAll();
 }

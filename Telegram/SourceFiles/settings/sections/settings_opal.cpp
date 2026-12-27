@@ -17,6 +17,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_chat_tools.h"
 #include "ui/widgets/color_editor.h"
 
+#include "base/platform/base_platform_info.h"
+#include "base/system_unlock.h"
 #include "core/file_utilities.h"
 #include "opal/opal_history.h"
 #include "opal/opal_alerts.h"
@@ -74,6 +76,17 @@ namespace {
 using Option = ::Opal::Option;
 using Number = ::Opal::Number;
 
+[[nodiscard]] QString UnlockLabel() {
+	return Platform::IsWindows()
+		? u"Unlock with Windows Hello"_q
+		: u"Unlock with system authentication"_q;
+}
+
+[[nodiscard]] bool UnlockSupported() {
+	return !Platform::IsLinux() || rpl::variable<base::SystemUnlockAvailability>(
+		base::SystemUnlockStatus()).current().available;
+}
+
 enum class Category {
 	Privacy,
 	Locks,
@@ -119,7 +132,11 @@ struct CategoryGroup {
 		{
 			Category::Locks,
 			Opal::Tr(u"Locked chats"_q),
-			Opal::Tr(u"Chat code, hidden chats, Windows Hello"_q),
+			Opal::Tr(Platform::IsWindows()
+				? u"Chat code, hidden chats, Windows Hello"_q
+				: UnlockSupported()
+				? u"Chat code, hidden chats, system authentication"_q
+				: u"Chat code, hidden chats"_q),
 			Opal::Tr(u"Keep chosen chats behind a code, or out of the list "
 				"altogether."_q),
 			&st::opalCategoryIconLocks,
@@ -721,11 +738,13 @@ void SetupLocks(
 	)->setClickedCallback([=] {
 		::Opal::ShowHiddenChatsBox(controller);
 	});
-	AddToggle(
-		container,
-		Opal::Tr(u"Unlock with Windows Hello"_q),
-		Option::ChatLockHello,
-		st::menuIconWinHello);
+	if (UnlockSupported()) {
+		AddToggle(
+			container,
+			Opal::Tr(UnlockLabel()),
+			Option::ChatLockHello,
+			Platform::IsWindows() ? st::menuIconWinHello : st::menuIconSystemPwd);
+	}
 	AddAbout(
 		container,
 		Opal::Tr(u"Right-click a chat to hide it or lock it; both ask for the chat "
@@ -2396,7 +2415,7 @@ public:
 		SetupCategory(kCategory, content, controller);
 		Ui::ResizeFitChild(this, content);
 		if (!target.isEmpty()) {
-			const auto widget = content->findChild<QWidget*>(target);
+			const auto widget = content->template findChild<QWidget*>(target);
 			if (widget) {
 				const auto guarded = QPointer<QWidget>(widget);
 				this->showFinishes() | rpl::take(1) | rpl::on_next([=] {
@@ -2510,7 +2529,7 @@ struct SearchTarget {
 		{ Category::Locks, {
 			u"Chat code"_q,
 			u"Hidden chats"_q,
-			u"Unlock with Windows Hello"_q,
+			UnlockLabel(),
 		} },
 		{ Category::Appearance, {
 			u"Colors"_q,
@@ -2682,6 +2701,9 @@ struct SearchTarget {
 	}
 	for (const auto &[category, names] : labels) {
 		for (const auto &name : names) {
+			if (name == UnlockLabel() && !UnlockSupported()) {
+				continue;
+			}
 			if ((name == u"Panic key"_q || name == u"Show or hide Opal"_q)
 				&& !::Opal::GlobalHotkeysSupported()) {
 				continue;

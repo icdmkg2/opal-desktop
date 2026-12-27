@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_data.h"
 #include "opal/opal_settings.h"
 #include "opal/opal_version.h"
+#include "platform/platform_specific.h"
 #include "settings.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_entity.h"
@@ -26,18 +27,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QPointer>
 #include <QtCore/QProcess>
+#include <QtCore/QProcessEnvironment>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
 #include <QtGui/QDesktopServices>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
+
+#ifdef Q_OS_LINUX
+#include <cstdio>
+#include <unistd.h>
+#endif // Q_OS_LINUX
 
 namespace Opal {
 namespace {
@@ -130,8 +139,25 @@ struct Release {
 	for (const auto &value : object.value(u"assets"_q).toArray()) {
 		const auto asset = value.toObject();
 		const auto name = asset.value(u"name"_q).toString();
-		if (!name.startsWith(u"OpalSetup-x64"_q, Qt::CaseInsensitive)
-			|| !name.endsWith(u".exe"_q, Qt::CaseInsensitive)) {
+		const auto supported =
+#ifdef Q_OS_WIN
+			name.startsWith(u"OpalSetup-x64"_q, Qt::CaseInsensitive)
+				&& name.endsWith(u".exe"_q, Qt::CaseInsensitive);
+#elif defined Q_OS_MAC
+			name.startsWith(u"Opal-"_q, Qt::CaseInsensitive)
+				&& name.endsWith(u".dmg"_q, Qt::CaseInsensitive);
+#else
+			name.startsWith(u"Opal-"_q, Qt::CaseInsensitive)
+				&& name.endsWith(u".AppImage"_q, Qt::CaseInsensitive)
+#if defined(__aarch64__) || defined(_M_ARM64)
+				&& !name.contains(u"x86_64"_q, Qt::CaseInsensitive)
+				&& !name.contains(u"amd64"_q, Qt::CaseInsensitive);
+#else
+				&& !name.contains(u"aarch64"_q, Qt::CaseInsensitive)
+				&& !name.contains(u"arm64"_q, Qt::CaseInsensitive);
+#endif
+#endif
+		if (!supported) {
 			continue;
 		}
 		result.assetName = name;
@@ -146,10 +172,74 @@ struct Release {
 	return result;
 }
 
-// Only an install made by our installer can be updated in place: a build
-// run from a source tree has no uninstaller next to it.
+#ifdef Q_OS_LINUX
+[[nodiscard]] QString RunningAppImagePath() {
+	const auto raw = qEnvironmentVariable("APPIMAGE").trimmed();
+	if (raw.isEmpty()) {
+		return QString();
+	}
+	const auto info = QFileInfo(raw);
+	if (!info.exists() || !info.isFile()) {
+		return QString();
+	}
+	const auto canonical = info.canonicalFilePath();
+	return canonical.isEmpty() ? info.absoluteFilePath() : canonical;
+}
+
+[[nodiscard]] bool IsElfFile(const QString &path) {
+	auto file = QFile(path);
+	if (!file.open(QIODevice::ReadOnly)) {
+		return false;
+	}
+	return file.read(4) == QByteArray("\x7f""ELF", 4);
+}
+
+[[nodiscard]] QProcessEnvironment CleanAppImageEnvironment() {
+	auto env = QProcessEnvironment::systemEnvironment();
+	const auto appDir = env.value(u"APPDIR"_q);
+	const auto stripAppDir = [&](const QString &name) {
+		if (appDir.isEmpty() || !env.contains(name)) {
+			return;
+		}
+		const auto prefix = appDir.endsWith('/') ? appDir : (appDir + '/');
+		auto kept = QStringList();
+		for (const auto &entry : env.value(name).split(':', Qt::SkipEmptyParts)) {
+			if (entry != appDir && !entry.startsWith(prefix)) {
+				kept.push_back(entry);
+			}
+		}
+		if (kept.isEmpty()) {
+			env.remove(name);
+		} else {
+			env.insert(name, kept.join(':'));
+		}
+	};
+	stripAppDir(u"LD_LIBRARY_PATH"_q);
+	stripAppDir(u"XDG_DATA_DIRS"_q);
+	stripAppDir(u"QT_PLUGIN_PATH"_q);
+	env.remove(u"APPIMAGE"_q);
+	env.remove(u"APPDIR"_q);
+	env.remove(u"ARGV0"_q);
+	env.remove(u"OWD"_q);
+	return env;
+}
+#endif // Q_OS_LINUX
+
+// Only an install made by our installer (Windows) or a writable AppImage
+// (Linux) can be updated in place.
 [[nodiscard]] bool CanInstallInPlace() {
+#ifdef Q_OS_WIN
 	return QFile::exists(cExeDir() + u"unins000.exe"_q);
+#elif defined Q_OS_LINUX
+	const auto path = RunningAppImagePath();
+	if (path.isEmpty()) {
+		return false;
+	}
+	const auto info = QFileInfo(path);
+	return QFileInfo(info.absolutePath()).isWritable();
+#else
+	return false;
+#endif
 }
 
 using CheckCallback = Fn<void(std::optional<Release>, bool failed)>;
@@ -347,6 +437,10 @@ void UpdateBox(
 		if (const auto reply = state->reply.data()) {
 			reply->abort();
 		}
+		if (state->file) {
+			state->file->remove();
+			state->file = nullptr;
+		}
 	});
 
 	const auto version = release.version;
@@ -365,6 +459,7 @@ void UpdateBox(
 		status->show();
 	};
 	const auto install = [=](QString path) {
+#ifdef Q_OS_WIN
 		// The installer closes Opal, installs over the current folder and
 		// starts it again.
 		const auto dir = QDir::toNativeSeparators(
@@ -383,15 +478,83 @@ void UpdateBox(
 			return;
 		}
 		Core::Quit();
+#elif defined Q_OS_LINUX
+		const auto target = RunningAppImagePath();
+		if (target.isEmpty() || !IsElfFile(path)) {
+			QFile::remove(path);
+			fail(Opal::Tr(u"The download is damaged. Try again later."_q));
+			return;
+		}
+		const auto perms = QFile::permissions(target)
+			| QFileDevice::ReadOwner
+			| QFileDevice::WriteOwner
+			| QFileDevice::ExeOwner
+			| QFileDevice::ReadGroup
+			| QFileDevice::ExeGroup
+			| QFileDevice::ReadOther
+			| QFileDevice::ExeOther;
+		if (!QFile::setPermissions(path, perms)) {
+			QFile::remove(path);
+			fail(Opal::Tr(u"Could not save the update."_q));
+			return;
+		}
+		const auto stagedNative = QFile::encodeName(path);
+		const auto targetNative = QFile::encodeName(target);
+		if (::rename(stagedNative.constData(), targetNative.constData()) != 0) {
+			QFile::remove(path);
+			fail(Opal::Tr(u"Could not save the update."_q));
+			return;
+		}
+		auto args = QStringList{
+			u"-c"_q,
+			u"pid=\"$1\"; app=\"$2\"; shift 2; "
+			u"i=0; while kill -0 \"$pid\" 2>/dev/null && [ \"$i\" -lt 150 ]; do "
+			u"sleep 0.1; i=$((i+1)); done; "
+			u"exec \"$app\" \"$@\""_q,
+			u"opal-relaunch"_q,
+			QString::number(QCoreApplication::applicationPid()),
+			target,
+		};
+		const auto currentWorkDir = QDir(cWorkingDir()).absolutePath();
+		const auto defaultWorkDir = QDir(psAppDataPath()).absolutePath();
+		if (!currentWorkDir.isEmpty() && currentWorkDir != defaultWorkDir) {
+			args << u"-workdir"_q << currentWorkDir;
+		}
+		auto process = QProcess();
+		process.setProgram(u"/bin/sh"_q);
+		process.setArguments(args);
+		process.setProcessEnvironment(CleanAppImageEnvironment());
+		process.setWorkingDirectory(QFileInfo(target).absolutePath());
+		if (!process.startDetached()) {
+			fail(Opal::Tr(u"Could not start the installer."_q));
+			return;
+		}
+		Core::Quit();
+#else
+		QFile::remove(path);
+		fail(Opal::Tr(u"Could not start the installer."_q));
+#endif
 	};
 	const auto download = [=] {
 		if (state->busy) {
 			return;
 		}
 		state->busy = true;
+#ifdef Q_OS_LINUX
+		const auto appImage = RunningAppImagePath();
+		const auto path = !appImage.isEmpty()
+			? QFileInfo(appImage).dir().filePath(
+				u".%1.update.%2.tmp"_q.arg(
+					QFileInfo(appImage).fileName(),
+					QString::number(QCoreApplication::applicationPid())))
+			: (QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+				+ u"/"_q
+				+ release.assetName);
+#else
 		const auto folder = QStandardPaths::writableLocation(
 			QStandardPaths::TempLocation);
 		const auto path = folder + u"/"_q + release.assetName;
+#endif
 		state->file = std::make_unique<QFile>(path);
 		if (!state->file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
 			fail(Opal::Tr(u"Could not save the update."_q));
@@ -436,7 +599,20 @@ void UpdateBox(
 			const auto tail = reply->readAll();
 			state->file->write(tail);
 			state->hash->addData(tail);
+			const auto writeOk = state->file->flush()
+				&& (state->file->error() == QFileDevice::NoError);
+#ifdef Q_OS_LINUX
+			if (writeOk) {
+				if (const auto fd = state->file->handle(); fd >= 0) {
+					::fsync(fd);
+				}
+			}
+#endif // Q_OS_LINUX
 			state->file->close();
+			if (!writeOk) {
+				fail(Opal::Tr(u"Could not save the update."_q));
+				return;
+			}
 			if (!release.sha256.isEmpty()
 				&& state->hash->result() != release.sha256) {
 				fail(Opal::Tr(u"The download is damaged. Try again later."_q));

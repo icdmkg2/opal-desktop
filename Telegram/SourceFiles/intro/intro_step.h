@@ -17,6 +17,10 @@ namespace style {
 struct RoundButton;
 } // namespace style;
 
+namespace Lottie {
+class Icon;
+} // namespace Lottie
+
 namespace Main {
 class Account;
 } // namespace Main;
@@ -184,6 +188,8 @@ private:
 		std::unique_ptr<Ui::CrossFadeAnimation> title;
 		std::unique_ptr<Ui::CrossFadeAnimation> description;
 
+		QImage coverEmojiFrame;
+
 		// From content top till the next button top.
 		QPixmap contentSnapshotWas;
 		QPixmap contentSnapshotNow;
@@ -207,8 +213,7 @@ private:
 	[[nodiscard]] QPixmap prepareSlideAnimation();
 	void showFinished();
 
-	void prepareCoverMask();
-	void paintCover(QPainter &p, int top);
+	void paintCover(QPainter &p, float64 opacity);
 
 	const not_null<Main::Account*> _account;
 	const not_null<Data*> _data;
@@ -237,7 +242,8 @@ private:
 	Ui::Animations::Simple _a_show;
 	CoverAnimation _coverAnimation;
 	std::unique_ptr<Ui::SlideAnimation> _slideAnimation;
-	QPixmap _coverMask;
+	std::unique_ptr<Lottie::Icon> _coverEmoji;
+	object_ptr<Ui::FlatLabel> _coverCredit = { nullptr };
 
 };
 

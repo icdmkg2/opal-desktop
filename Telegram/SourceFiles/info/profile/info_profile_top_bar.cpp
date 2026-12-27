@@ -102,6 +102,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/fade_wrap.h"
 #include "ui/color_contrast.h"
 #include "ui/empty_userpic.h"
+#include "opal/opal_colors.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "ui/top_background_gradient.h"
@@ -118,11 +119,67 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 
 #include <QtGui/QClipboard>
+#include <QtGui/QConicalGradient>
 #include <QtGui/QDragMoveEvent>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QRadialGradient>
 
 namespace Info::Profile {
 namespace {
+
+struct AuroraThemeColors {
+	QColor base;
+	QColor accent;
+	QColor secondary;
+	bool night = false;
+};
+
+[[nodiscard]] AuroraThemeColors CurrentAuroraColors() {
+	const auto night = Window::Theme::IsNightMode();
+	const auto base = st::windowBg->c;
+	auto accent = Opal::EffectiveColor(Opal::ColorSlot::Accent);
+	if (!accent.isValid() || accent.alpha() == 0) {
+		accent = st::windowActiveTextFg->c;
+	}
+	const auto hsv = accent.toHsv();
+	const auto shiftedHue = (hsv.hsvHue() < 0)
+		? 200
+		: (hsv.hsvHue() + 44) % 360;
+	const auto sat = (hsv.hsvSaturation() < 20)
+		? hsv.hsvSaturation()
+		: std::clamp(hsv.hsvSaturation() - 10, 90, 220);
+	const auto val = night
+		? std::clamp(hsv.value(), 170, 240)
+		: std::clamp(hsv.value(), 130, 225);
+	const auto secondary = QColor::fromHsv(shiftedHue, sat, val);
+	return {
+		.base = base,
+		.accent = accent,
+		.secondary = secondary,
+		.night = night,
+	};
+}
+
+[[nodiscard]] TopBarActionButtonStyle AuroraPrimaryButtonStyle(
+		const AuroraThemeColors &colors) {
+	if (colors.night) {
+		return TopBarActionButtonStyle{
+			.bgColor = Ui::BlendColors(colors.base, colors.accent, 0.30),
+			.fgColor = st::windowBoldFg->c,
+			.shadowColor = std::nullopt,
+			.borderColor = anim::with_alpha(colors.accent, 0.48),
+		};
+	}
+	const auto fill = colors.accent;
+	return TopBarActionButtonStyle{
+		.bgColor = fill,
+		.fgColor = (fill.lightnessF() > 0.62)
+			? QColor(20, 20, 28)
+			: QColor(255, 255, 255),
+		.shadowColor = anim::with_alpha(colors.accent, 0.22),
+		.borderColor = anim::with_alpha(colors.accent, 0.15),
+	};
+}
 
 class Userpic final
 	: public Ui::AbstractButton
@@ -926,13 +983,21 @@ void TopBar::finalizeActions(
 	) | rpl::on_next([=] {
 		const auto current = _edgeColor.current();
 		_edgeColor.force_assign(current);
+		update();
 	}, _actions->lifetime());
 	_edgeColor.value() | rpl::map([=](std::optional<QColor> c) {
 		return mapActionStyle(c);
 	}) | rpl::on_next([=](
 			TopBarActionButtonStyle st) {
+		const auto auroraPrimary = !_edgeColor.current().has_value()
+			? std::make_optional(AuroraPrimaryButtonStyle(CurrentAuroraColors()))
+			: std::nullopt;
 		for (const auto &button : buttons) {
-			button->setStyle(st);
+			if (auroraPrimary && button->isPrimary()) {
+				button->setStyle(*auroraPrimary);
+			} else {
+				button->setStyle(st);
+			}
 		}
 		*shadowShown = st.shadowColor.has_value();
 		shadowRaw->update();
@@ -1173,6 +1238,7 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 				Window::SectionShow::Way::Forward);
 		});
 		message->setAccessibleName(tr::lng_profile_action_short_message(tr::now));
+		message->setPrimary(true);
 		buttons.push_back(message);
 		_actions->add(message);
 	}
@@ -1194,6 +1260,7 @@ void TopBar::setupActions(not_null<Window::SessionController*> controller) {
 				news ? Mode::News : Mode::Chats);
 		});
 		join->setAccessibleName(text);
+		join->setPrimary(true);
 		buttons.push_back(join);
 		_actions->add(join);
 	} else if (const auto channel = peer->monoforumBroadcast()) {
@@ -2130,10 +2197,48 @@ void TopBar::paintEdges(
 }
 
 void TopBar::paintEdges(QPainter &p, const QRect &clip) const {
-	if (!_solidBg) {
-		paintEdges(p, clip, st::boxDividerBg);
-	} else {
+	if (_solidBg) {
 		paintEdges(p, clip, *_solidBg);
+		return;
+	}
+	const auto r = rect();
+	if (r.isEmpty()) {
+		return;
+	}
+	const auto colors = CurrentAuroraColors();
+	const auto glowAlpha1 = colors.night ? 0.34 : 0.16;
+	const auto glowAlpha2 = colors.night ? 0.24 : 0.11;
+	const auto drawAurora = [&] {
+		p.fillRect(r.intersected(clip), colors.base);
+		const auto w = float64(r.width());
+		const auto h = float64(std::max(r.height(), 1));
+		const auto radius1 = std::max(w, h) * 0.92;
+		auto g1 = QRadialGradient(QPointF(w * 0.16, h * 0.08), radius1);
+		g1.setColorAt(0.0, anim::with_alpha(colors.accent, glowAlpha1));
+		g1.setColorAt(0.55, anim::with_alpha(colors.accent, glowAlpha1 * 0.28));
+		g1.setColorAt(1.0, anim::with_alpha(colors.accent, 0.0));
+		p.fillRect(r.intersected(clip), g1);
+
+		const auto radius2 = std::max(w, h) * 0.85;
+		auto g2 = QRadialGradient(QPointF(w * 0.88, h * 0.14), radius2);
+		g2.setColorAt(0.0, anim::with_alpha(colors.secondary, glowAlpha2));
+		g2.setColorAt(0.55, anim::with_alpha(colors.secondary, glowAlpha2 * 0.22));
+		g2.setColorAt(1.0, anim::with_alpha(colors.secondary, 0.0));
+		p.fillRect(r.intersected(clip), g2);
+	};
+	if (clipTouchesRoundedCorners(clip)) {
+		p.save();
+		auto path = QPainterPath();
+		const auto radius = st::boxRadius;
+		path.addRoundedRect(
+			r + QMargins{ 0, 0, 0, radius + 1 },
+			radius,
+			radius);
+		p.setClipPath(path, Qt::IntersectClip);
+		drawAurora();
+		p.restore();
+	} else {
+		drawAurora();
 	}
 }
 
@@ -3146,6 +3251,39 @@ void TopBar::paintEvent(QPaintEvent *e) {
 	}
 
 	if (clipBounds.intersects(geometry)) {
+		if (!_hasGradientBg
+			&& !_solidBg
+			&& !_topicIconView
+			&& (!_hasStories || _storySegments.empty())) {
+			const auto progress = _progress.current();
+			const auto ringAlpha = std::clamp((progress - 0.35) / 0.65, 0., 1.);
+			if (ringAlpha > 0.01) {
+				const auto colors = CurrentAuroraColors();
+				auto hq = PainterHighQualityEnabler(p);
+				const auto center = QRectF(geometry).center();
+				const auto baseR = geometry.width() / 2.;
+				const auto ringR = baseR + 4.5;
+				// Soft ambient halo behind the avatar.
+				auto halo = QRadialGradient(center, ringR + 12.);
+				halo.setColorAt(0.55, anim::with_alpha(
+					colors.accent,
+					(colors.night ? 0.30 : 0.16) * ringAlpha));
+				halo.setColorAt(1.0, anim::with_alpha(colors.accent, 0.0));
+				p.setPen(Qt::NoPen);
+				p.setBrush(halo);
+				p.drawEllipse(center, ringR + 12., ringR + 12.);
+				// Crisp theme-aware gradient ring.
+				auto ringGrad = QConicalGradient(center, 135.);
+				const auto a1 = anim::with_alpha(colors.accent, 0.85 * ringAlpha);
+				const auto a2 = anim::with_alpha(colors.secondary, 0.78 * ringAlpha);
+				ringGrad.setColorAt(0.0, a1);
+				ringGrad.setColorAt(0.5, a2);
+				ringGrad.setColorAt(1.0, a1);
+				p.setPen(QPen(QBrush(ringGrad), 2.2));
+				p.setBrush(Qt::NoBrush);
+				p.drawEllipse(center, ringR, ringR);
+			}
+		}
 		paintUserpic(p, geometry);
 		paintStoryOutline(p, geometry);
 	}
@@ -4160,16 +4298,28 @@ TopBarActionButtonStyle TopBar::mapActionStyle(
 				st::infoProfileTopBarActionButtonBgOpacity),
 			.fgColor = ContentColorOverBackground(*c),
 			.shadowColor = std::nullopt,
+			.borderColor = anim::with_alpha(
+				ContentColorOverBackground(*c),
+				0.12),
 		};
 	} else {
+		const auto colors = CurrentAuroraColors();
+		if (colors.night) {
+			return TopBarActionButtonStyle{
+				.bgColor = Ui::BlendColors(
+					colors.base,
+					st::windowFg->c,
+					0.08),
+				.fgColor = st::windowBoldFg->c,
+				.shadowColor = std::nullopt,
+				.borderColor = anim::with_alpha(st::windowFg->c, 0.11),
+			};
+		}
 		return TopBarActionButtonStyle{
-			.bgColor = anim::with_alpha(
-				st::boxBg->c,
-				1. - st::infoProfileTopBarActionButtonBgOpacity),
-			.fgColor = std::nullopt,
-			.shadowColor = Window::Theme::IsNightMode()
-				? std::nullopt
-				: std::make_optional(st::windowShadowFgFallback->c),
+			.bgColor = anim::with_alpha(st::boxBg->c, 0.88),
+			.fgColor = st::windowBoldFg->c,
+			.shadowColor = anim::with_alpha(st::windowShadowFgFallback->c, 0.14),
+			.borderColor = anim::with_alpha(st::windowFg->c, 0.10),
 		};
 	}
 }

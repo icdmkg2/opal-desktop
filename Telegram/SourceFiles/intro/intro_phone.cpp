@@ -95,7 +95,7 @@ PhoneWidget::PhoneWidget(
 	setTitleText(tr::lng_phone_title());
 	setDescriptionText(tr::lng_phone_desc());
 	setCenteredLabels();
-	setHeader(Opal::CreateIntroLogo(this));
+	setHeader(Opal::CreateIntroPhoneEmoji(this));
 	Opal::AddIntroFieldFrame(_country.data(), Opal::Tr(u"Country"_q));
 	Opal::AddIntroFieldFrame(_code.data(), Opal::Tr(u"Code"_q));
 	Opal::AddIntroFieldFrame(

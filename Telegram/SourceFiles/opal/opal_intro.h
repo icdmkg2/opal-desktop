@@ -24,7 +24,7 @@ void AddIntroFieldFrame(
 	QString label = QString());
 
 // The app icon on a soft accent glow, for the top of a sign-in step.
-[[nodiscard]] object_ptr<Ui::RpWidget> CreateIntroLogo(QWidget *parent);
+[[nodiscard]] object_ptr<Ui::RpWidget> CreateIntroPhoneEmoji(QWidget *parent);
 
 // The cloud password monkey: eyes open while the password is hidden
 // behind dots, covered while it is shown as plain text.

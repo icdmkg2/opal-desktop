@@ -19,6 +19,7 @@ struct TopBarActionButtonStyle {
 	QColor bgColor;
 	std::optional<QColor> fgColor;
 	std::optional<QColor> shadowColor;
+	std::optional<QColor> borderColor;
 };
 
 class TopBarActionButton final : public Ui::RippleButton {
@@ -42,6 +43,8 @@ public:
 	void finishAnimating();
 	void setText(const QString &text);
 	void setStyle(const TopBarActionButtonStyle &style);
+	void setPrimary(bool primary);
+	bool isPrimary() const { return _isPrimary; }
 	void setDragHover(bool hover);
 
 	~TopBarActionButton();
@@ -71,6 +74,8 @@ private:
 	QColor _bgColor;
 	std::optional<QColor> _fgColor;
 	std::optional<QColor> _rippleColor;
+	std::optional<QColor> _borderColor;
+	bool _isPrimary = false;
 	bool _dragHover = false;
 	Ui::Animations::Simple _overAnimation;
 

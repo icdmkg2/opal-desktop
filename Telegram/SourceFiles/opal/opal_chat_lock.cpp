@@ -124,7 +124,7 @@ void UpdateListPresence(not_null<PeerData*> peer) {
 	return field;
 }
 
-// Windows Hello as a second way in: offered once the box shows, and
+// System authentication as a second way in: offered once the box shows, and
 // again from its left button.
 void AddSystemUnlock(not_null<Ui::GenericBox*> box, Fn<void()> done) {
 	if (!Enabled(Option::ChatLockHello)) {
@@ -139,26 +139,37 @@ void AddSystemUnlock(not_null<Ui::GenericBox*> box, Fn<void()> done) {
 			return;
 		}
 		const auto weak = base::make_weak(box.get());
+		const auto busy = box->lifetime().make_state<bool>(false);
 		const auto unlock = [=] {
 			const auto strong = weak.get();
-			if (!strong) {
+			if (!strong || *busy) {
 				return;
 			}
+			*busy = true;
 			base::SuggestSystemUnlock(
 				strong,
 				Opal::Tr(u"Unlock the chat in Opal"_q),
 				[=](base::SystemUnlockResult result) {
 					crl::on_main([=] {
 						const auto strong = weak.get();
-						if (strong
-							&& result == base::SystemUnlockResult::Success) {
+						if (!strong) {
+							return;
+						}
+						*busy = false;
+						if (result == base::SystemUnlockResult::Success) {
 							strong->closeBox();
 							done();
 						}
 					});
 				});
 		};
-		box->addLeftButton(rpl::single(u"Windows Hello"_q), unlock);
+		const auto title =
+#ifdef Q_OS_WIN
+			u"Windows Hello"_q;
+#else
+			Opal::Tr(u"System authentication"_q);
+#endif
+		box->addLeftButton(rpl::single(title), unlock);
 		InvokeQueued(box, unlock);
 	}, box->lifetime());
 }

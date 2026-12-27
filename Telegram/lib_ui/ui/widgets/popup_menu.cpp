@@ -44,6 +44,31 @@ PopupMenu::Glass &GlassHook() {
 	return result;
 }
 
+struct GlassStyleCache {
+	base::flat_map<
+		const style::PopupMenu*,
+		std::unique_ptr<style::PopupMenu>> bySource;
+	base::flat_map<
+		const style::PopupMenu*,
+		const style::PopupMenu*> sourceByCopy;
+};
+
+[[nodiscard]] GlassStyleCache &GlassCopies() {
+	static auto result = GlassStyleCache();
+	return result;
+}
+
+[[nodiscard]] const style::PopupMenu &OriginalStyle(
+		const style::PopupMenu &st) {
+	const auto &copies = GlassCopies();
+	const auto i = copies.sourceByCopy.find(&st);
+	return (i != end(copies.sourceByCopy)) ? *i->second : st;
+}
+
+[[nodiscard]] bool IsGlassCopy(const style::PopupMenu &st) {
+	return GlassCopies().sourceByCopy.contains(&st);
+}
+
 [[nodiscard]] bool GlassOn(const style::PopupMenu &st) {
 	const auto &hook = GlassHook();
 	return hook.enabled
@@ -53,19 +78,21 @@ PopupMenu::Glass &GlassHook() {
 }
 
 // The same style with transparent items, kept for the app's lifetime
-// like the style it copies.
+// like the style it copies. If a submenu inherits a parent menu's already-
+// transformed style, resolve back to the original first so submenus never
+// lose their glass background while keeping a transparent itemBg.
 [[nodiscard]] const style::PopupMenu &GlassStyle(
 		const style::PopupMenu &st) {
-	if (!GlassOn(st)) {
-		return st;
+	const auto &base = OriginalStyle(st);
+	if (!GlassOn(base)) {
+		return base;
 	}
-	static auto copies = base::flat_map<
-		const style::PopupMenu*,
-		std::unique_ptr<style::PopupMenu>>();
-	auto &copy = copies[&st];
+	auto &copies = GlassCopies();
+	auto &copy = copies.bySource[&base];
 	if (!copy) {
-		copy = std::make_unique<style::PopupMenu>(st);
+		copy = std::make_unique<style::PopupMenu>(base);
 		copy->menu.itemBg = st::transparent;
+		copies.sourceByCopy.emplace(copy.get(), &base);
 	}
 	return *copy;
 }
@@ -139,7 +166,7 @@ struct PopupMenu::SubmenuAim {
 PopupMenu::PopupMenu(QWidget *parent, const style::PopupMenu &st)
 : RpWidget(parent)
 , _st(GlassStyle(st))
-, _roundRect(_st.radius, (&_st != &st) ? st::windowFg : _st.menu.itemBg)
+, _roundRect(_st.radius, IsGlassCopy(_st) ? st::windowFg : _st.menu.itemBg)
 , _boxShadow(_st.shadow)
 , _scroll(this, st::defaultMultiSelect.scroll)
 , _menu(_scroll->setOwnedWidget(
@@ -147,7 +174,7 @@ PopupMenu::PopupMenu(QWidget *parent, const style::PopupMenu &st)
 		_scroll.data(),
 		object_ptr<Menu::Menu>(_scroll.data(), _st.menu),
 		_st.scrollPadding))->entity()) {
-	_glass = (&_st != &st);
+	_glass = IsGlassCopy(_st);
 	init();
 }
 

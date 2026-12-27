@@ -1,4 +1,5 @@
 /out/
+/libexec/Opal/TelegramWidgetHelper
 Debug/
 Release/
 /ThirdParty/

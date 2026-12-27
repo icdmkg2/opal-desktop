@@ -39,6 +39,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <wincrypt.h>
+#elif defined OPAL_LIBSECRET
+#include <libsecret/secret.h>
 #endif // Q_OS_WIN
 
 namespace Opal {
@@ -114,13 +116,59 @@ struct Entry {
 	LocalFree(out.pbData);
 	return result;
 }
-#else // Q_OS_WIN
+#elif defined Q_OS_MAC
 [[nodiscard]] QByteArray Protect(const QByteArray &data) {
 	return data;
 }
 
 [[nodiscard]] QByteArray Unprotect(const QByteArray &data) {
 	return data;
+}
+#else
+[[nodiscard]] QByteArray WrappingKey(bool create) {
+#ifdef OPAL_LIBSECRET
+	static const auto schema = SecretSchema{
+		"me.orreinis.opal.Key",
+		SECRET_SCHEMA_NONE,
+		{ { "application", SECRET_SCHEMA_ATTRIBUTE_STRING } },
+	};
+	auto error = static_cast<GError*>(nullptr);
+	const auto password = secret_password_lookup_sync(
+		&schema, nullptr, &error, "application", "Opal", nullptr);
+	if (error) {
+		g_error_free(error);
+		return {};
+	} else if (password) {
+		const auto key = QByteArray::fromBase64(password);
+		secret_password_free(password);
+		return (key.size() == Crypto::kKeySize) ? key : QByteArray();
+	} else if (create) {
+		const auto key = Crypto::RandomBytes(Crypto::kKeySize);
+		if (secret_password_store_sync(
+				&schema,
+				SECRET_COLLECTION_DEFAULT,
+				"Opal",
+				key.toBase64().constData(),
+				nullptr,
+				nullptr,
+				"application", "Opal", nullptr)) {
+			return key;
+		}
+	}
+#endif
+	return {};
+}
+
+[[nodiscard]] QByteArray Protect(const QByteArray &data) {
+	const auto key = WrappingKey(true);
+	return key.isEmpty() ? QByteArray() : Crypto::SealWithKey(key, data);
+}
+
+[[nodiscard]] QByteArray Unprotect(const QByteArray &data) {
+	const auto key = WrappingKey(false);
+	return key.isEmpty()
+		? QByteArray()
+		: Crypto::OpenWithKey(key, data).value_or(QByteArray());
 }
 #endif // Q_OS_WIN
 
@@ -134,7 +182,7 @@ struct Entry {
 		}
 		LOG(("Opal Error: vault key could not be opened."));
 		return {};
-	} else if (!create) {
+	} else if (!create || file.exists()) {
 		return {};
 	}
 	const auto key = Crypto::RandomBytes(Crypto::kKeySize);
@@ -142,6 +190,9 @@ struct Entry {
 	auto out = QSaveFile(KeyPath());
 	if (wrapped.isEmpty()
 		|| !out.open(QIODevice::WriteOnly)
+#if !defined Q_OS_WIN && !defined Q_OS_MAC
+		|| !out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+#endif
 		|| out.write(wrapped) != wrapped.size()
 		|| !out.commit()) {
 		LOG(("Opal Error: vault key could not be saved."));
@@ -236,7 +287,7 @@ public:
 	}
 	void add(Entry entry) {
 		load();
-		if (find(entry.user, entry.peer, entry.msg)) {
+		if (_broken || find(entry.user, entry.peer, entry.msg)) {
 			return;
 		}
 		_entries.push_back(std::move(entry));
@@ -267,6 +318,7 @@ private:
 		_loaded = true;
 		auto file = QFile(VaultPath());
 		if (!file.open(QIODevice::ReadOnly)) {
+			_broken = file.exists();
 			return;
 		}
 		const auto key = VaultKey(false);
@@ -274,7 +326,7 @@ private:
 			? std::nullopt
 			: Crypto::OpenWithKey(key, file.readAll());
 		if (!plain) {
-			// Keep the unreadable file aside instead of overwriting it.
+			// A locked keyring can make a valid vault temporarily unreadable.
 			_broken = true;
 			LOG(("Opal Error: vault could not be opened."));
 			return;
@@ -288,10 +340,7 @@ private:
 	}
 	void save() {
 		if (_broken) {
-			QFile::rename(
-				VaultPath(),
-				VaultPath() + u".unreadable"_q);
-			_broken = false;
+			return;
 		}
 		auto array = QJsonArray();
 		for (const auto &entry : _entries) {
@@ -308,6 +357,8 @@ private:
 			|| !file.open(QIODevice::WriteOnly)
 			|| file.write(sealed) != sealed.size()
 			|| !file.commit()) {
+			_entries.clear();
+			_loaded = false;
 			LOG(("Opal Error: vault could not be saved."));
 		}
 		_changes.fire({});

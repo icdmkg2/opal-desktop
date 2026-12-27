@@ -15,7 +15,7 @@
 
 <br><br>
 
-**Opal** is a free, open-source Telegram client for Windows.<br>
+**Opal** is a free, open-source Telegram client for Windows and Linux.<br>
 Built on Telegram Desktop, it adds Ghost Mode, chat tabs, custom themes, and a Ctrl+K command palette.
 
 <br>
@@ -163,6 +163,8 @@ Everything Telegram Desktop does, Opal does too. These are the extras.
 
 ## 📦 Install
 
+### Windows
+
 1. Download **`OpalSetup-x64-<version>.exe`** from [Releases](https://github.com/icdmkg2/opal-desktop/releases/latest).
 2. Run it. It needs no admin rights. The installer is not code-signed yet, so if SmartScreen warns you, choose **More info → Run anyway**.
 3. Sign in as usual, or scan the QR code from your phone.
@@ -175,11 +177,20 @@ Everything Telegram Desktop does, Opal does too. These are the extras.
 
 <br>
 
+### Linux
+
+Build from source using the [Linux guide](docs/building-linux.md). The executable is `Opal`. Installed builds keep a separate profile in `$XDG_DATA_HOME/Opal` (normally `~/.local/share/Opal`). Debug builds default to the executable directory. Use `-workdir` with an existing directory to choose another profile.
+
+- Install the Qt 6 D-Bus and KDE Frameworks 6 GlobalAccel development packages before configuring for Plasma Wayland. Install the `xcb` and `xcb-keysyms` development packages for the native X11 backend. On other Wayland desktops that support the GlobalShortcuts portal, select either shortcut in Opal Preferences to grant access and assign keys in the system dialog.
+- Install libsecret development files and run a Secret Service provider such as KWallet or GNOME Keyring for the vault and scheduled backups. These features require the keyring to be accessible.
+- System unlock uses the active user's polkit authentication methods. A password or fingerprint may be offered depending on the desktop agent and PAM configuration. The chat code and app passcode remain available. System packages installed under `/usr` include the policy. For a local build, install it once from the repository root with `sudo install -m 0644 lib/xdg/me.orreinis.opal.policy /usr/share/polkit-1/actions/`.
+
 ## ⌨️ Shortcuts
 
 | Keys | Action |
 |---|---|
-| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Open the command palette from anywhere |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Open the command palette in Opal |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> | Show or hide Opal globally. Change this or assign a panic key in Opal Preferences → Privacy. |
 | <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>Tab</kbd> | Move through palette results |
 | <kbd>Enter</kbd> | Open the result, or flip a quick toggle |
 | <kbd>Esc</kbd> | Close the palette |
@@ -275,6 +286,15 @@ Everything Telegram Desktop does, Opal does too. These are the extras.
 ## 📝 What's new
 
 <details open>
+<summary><b>1.4.1</b></summary>
+
+- The Aurora welcome screen opens full screen and uses Telegram’s animated waving hand. Press Escape or choose **Exit full screen** to return to a window.
+- The first-run tour uses Telegram emoji, live appearance controls, and a redesigned final step.
+- Linux builds are distributed as an x86-64 AppImage with in-app updates.
+
+</details>
+
+<details>
 <summary><b>1.1</b></summary>
 <br>
 
@@ -334,7 +354,7 @@ Opal builds exactly like Telegram Desktop. See the upstream guides for [Windows]
 
 **Where things are:** Opal's code lives in `Telegram/SourceFiles/opal/`. The settings page is `settings/sections/settings_opal.cpp`, and the style values are in `ui/opal.style`.
 
-**Publishing an update:** raise `OpalVersionStr` in `opal/opal_version.h` and `MyAppVersion` in the Inno script. Then create a release tagged `vX.Y` with `OpalSetup-x64-X.Y.exe` attached. Installed copies will offer it.
+**Publishing an update:** raise `OpalVersionStr` in `opal/opal_version.h` and `MyAppVersion` in the Inno script. For 1.4.1, the release tag is `v1.4.1`. Attach `OpalSetup-x64-1.4.1.exe` for Windows and `Opal-1.4.1-x86_64.AppImage` for Linux so each updater can find its package.
 
 </details>
 

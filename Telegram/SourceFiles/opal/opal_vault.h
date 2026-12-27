@@ -19,14 +19,14 @@ namespace Opal {
 // The message vault: copies of starred messages (text, entities, chat,
 // sender, date, media label) kept in tdata/opal_vault.bin, sealed with
 // AES-256-GCM. The vault key lives in tdata/opal_vault.key, protected by
-// Windows DPAPI (the current Windows user). Copies survive the original
-// being deleted or edited.
+// DPAPI on Windows or the desktop keyring on Linux. Copies survive the
+// original being deleted or edited.
 [[nodiscard]] bool IsInVault(not_null<HistoryItem*> item);
 void ToggleVault(not_null<HistoryItem*> item);
 [[nodiscard]] int VaultCount();
 [[nodiscard]] rpl::producer<> VaultChanges();
 
-// Wraps a small secret with Windows DPAPI (this Windows user only), for
+// Wraps a small secret using platform protection where available, for
 // things that must run unattended, like scheduled cloud backups. Empty on
 // failure.
 [[nodiscard]] QByteArray ProtectForThisPc(const QByteArray &data);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Opal</vendor>
+  <action id="me.orreinis.opal.unlock">
+    <description>Unlock Opal</description>
+    <description xml:lang="ru">Разблокировать Opal</description>
+    <message>Authenticate to unlock Opal or a protected chat</message>
+    <message xml:lang="ru">Подтвердите личность для разблокировки Opal или защищённого чата</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

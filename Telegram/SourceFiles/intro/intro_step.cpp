@@ -18,6 +18,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "intro/intro_signup.h"
 #include "intro/intro_widget.h"
+#include "lottie/lottie_icon.h"
+#include "opal/opal_lang.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
@@ -38,7 +40,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 
 #include "styles/style_intro.h"
-#include "styles/style_window.h"
 
 namespace Intro {
 namespace details {
@@ -79,13 +80,15 @@ Step::Step(
 			? st::introCoverDescription
 			: st::introDescription)) {
 	hide();
-	style::PaletteChanged(
-	) | rpl::on_next([=] {
-		if (!_coverMask.isNull()) {
-			_coverMask = QPixmap();
-			prepareCoverMask();
-		}
-	}, lifetime());
+	if (_hasCover) {
+		_title->setTextColorOverride(QColor(0xF8, 0xF6, 0xFF));
+		_description->entity()->setTextColorOverride(QColor(0xCC, 0xC4, 0xDA));
+		_coverCredit.create(
+			this,
+			rpl::single(Opal::Tr(u"Unofficial · Built on Telegram Desktop"_q)),
+			st::introCoverCredit);
+		_coverCredit->setTextColorOverride(QColor(0xBB, 0xB0, 0xCD));
+	}
 
 	_errorText.value(
 	) | rpl::on_next([=](const QString &text) {
@@ -323,8 +326,17 @@ void Step::updateLabelsPosition() {
 	}
 	Ui::SendPendingMoveResizeEvents(_description->entity());
 	if (hasCover()) {
-		_title->moveToLeft((width() - _title->width()) / 2, contentTop() + st::introCoverTitleTop);
-		_description->moveToLeft((width() - _description->width()) / 2, contentTop() + st::introCoverDescriptionTop);
+		const auto top = contentTop();
+		const auto labelWidth = width() - 2 * st::buttonRadius;
+		_title->resizeToWidth(labelWidth);
+		_title->moveToLeft(st::buttonRadius, top + st::introCoverTitleTop);
+		const auto descriptionWidth = std::min(labelWidth, st::introStepWidth);
+		_description->resizeToWidth(descriptionWidth, true);
+		_description->moveToLeft(
+			(width() - descriptionWidth) / 2,
+			top + st::introCoverDescriptionTop);
+		_coverCredit->resizeToWidth(labelWidth);
+		_coverCredit->moveToLeft(st::buttonRadius, top + st::introCoverCreditTop);
 	} else if (_centeredLabels) {
 		_title->moveToLeft(
 			(width() - _title->width()) / 2,
@@ -364,7 +376,6 @@ void Step::showFinished() {
 	_a_show.stop();
 	_coverAnimation = CoverAnimation();
 	_slideAnimation.reset();
-	prepareCoverMask();
 	activate();
 }
 
@@ -381,7 +392,7 @@ bool Step::paintAnimated(QPainter &p, QRect clip) {
 	auto dt = _a_show.value(1.);
 	if (!_a_show.animating()) {
 		if (hasCover()) {
-			paintCover(p, 0);
+			paintCover(p, 1.);
 		}
 		if (_coverAnimation.title) {
 			showFinished();
@@ -391,25 +402,21 @@ bool Step::paintAnimated(QPainter &p, QRect clip) {
 		}
 		return false;
 	}
+	const auto progress = hasCover()
+		? anim::easeOutCirc(1., dt)
+		: anim::linear(1., dt);
+	const auto arrivingAlpha = progress;
+	const auto departingAlpha = 1. - progress;
+	paintCover(p, hasCover() ? arrivingAlpha : departingAlpha);
 	if (!_coverAnimation.clipping.isEmpty()) {
 		p.setClipRect(_coverAnimation.clipping);
 	}
 
-	auto progress = (hasCover() ? anim::easeOutCirc(1., dt) : anim::linear(1., dt));
-	auto arrivingAlpha = progress;
-	auto departingAlpha = 1. - progress;
-	auto showCoverMethod = progress;
-	auto hideCoverMethod = progress;
-	auto coverTop = (hasCover() ? anim::interpolate(-st::introCoverHeight, 0, showCoverMethod) : anim::interpolate(0, -st::introCoverHeight, hideCoverMethod));
+	_coverAnimation.title->paintFrame(p, progress, departingAlpha, arrivingAlpha);
+	_coverAnimation.description->paintFrame(p, progress, departingAlpha, arrivingAlpha);
 
-	paintCover(p, coverTop);
-
-	auto positionReady = hasCover() ? showCoverMethod : hideCoverMethod;
-	_coverAnimation.title->paintFrame(p, positionReady, departingAlpha, arrivingAlpha);
-	_coverAnimation.description->paintFrame(p, positionReady, departingAlpha, arrivingAlpha);
-
-	paintContentSnapshot(p, _coverAnimation.contentSnapshotWas, departingAlpha, showCoverMethod);
-	paintContentSnapshot(p, _coverAnimation.contentSnapshotNow, arrivingAlpha, 1. - hideCoverMethod);
+	paintContentSnapshot(p, _coverAnimation.contentSnapshotWas, departingAlpha, progress);
+	paintContentSnapshot(p, _coverAnimation.contentSnapshotNow, arrivingAlpha, departingAlpha);
 
 	return true;
 }
@@ -468,72 +475,51 @@ void Step::paintContentSnapshot(QPainter &p, const QPixmap &snapshot, float64 al
 	}
 }
 
-void Step::prepareCoverMask() {
-	if (!_coverMask.isNull()) return;
+void Step::paintCover(QPainter &p, float64 opacity) {
+	if (opacity <= 0.) {
+		return;
+	}
+	p.save();
+	p.setOpacity(opacity);
+	p.fillRect(rect(), QColor(0x15, 0x11, 0x1E));
 
-	auto maskWidth = style::DevicePixelRatio();
-	auto maskHeight = st::introCoverHeight * style::DevicePixelRatio();
-	auto mask = QImage(maskWidth, maskHeight, QImage::Format_ARGB32_Premultiplied);
-	auto maskInts = reinterpret_cast<uint32*>(mask.bits());
-	Assert(mask.depth() == (sizeof(uint32) << 3));
-	auto maskIntsPerLineAdded = (mask.bytesPerLine() >> 2) - maskWidth;
-	Assert(maskIntsPerLineAdded >= 0);
-	auto realHeight = static_cast<float64>(maskHeight - 1);
-	for (auto y = 0; y != maskHeight; ++y) {
-		auto color = anim::color(st::introCoverTopBg, st::introCoverBottomBg, y / realHeight);
-		auto colorInt = anim::getPremultiplied(color);
-		for (auto x = 0; x != maskWidth; ++x) {
-			*maskInts++ = colorInt;
-		}
-		maskInts += maskIntsPerLineAdded;
-	}
-	_coverMask = Ui::PixmapFromImage(std::move(mask));
-}
+	const auto glow = [&](QPointF center, QColor color) {
+		p.save();
+		p.scale(width(), height());
+		auto gradient = QRadialGradient(center, 0.62);
+		gradient.setColorAt(0., color);
+		color.setAlpha(0);
+		gradient.setColorAt(1., color);
+		p.fillRect(QRectF(0., 0., 1., 1.), gradient);
+		p.restore();
+	};
+	glow(QPointF(0.13, 0.12), QColor(0x62, 0x30, 0x64));
+	glow(QPointF(0.48, 0.04), QColor(0x66, 0x4C, 0x9E));
+	glow(QPointF(0.94, 0.08), QColor(0x2B, 0x50, 0x66));
 
-void Step::paintCover(QPainter &p, int top) {
-	auto coverHeight = top + st::introCoverHeight;
-	if (coverHeight > 0) {
-		p.drawPixmap(
-			QRect(0, 0, width(), coverHeight),
-			_coverMask,
-			QRect(
-				0,
-				-top * style::DevicePixelRatio(),
-				_coverMask.width(),
-				coverHeight * style::DevicePixelRatio()));
-	}
+	p.setRenderHint(QPainter::Antialiasing);
+	p.save();
+	p.translate(width() / 2., height() * 0.21);
+	p.rotate(-8.);
+	p.setPen(QColor(0xCF, 0xB3, 0xFF, 39));
+	p.drawEllipse(QRectF(-width() * 0.69, -height() * 0.19,
+		width() * 1.38, height() * 0.38));
+	p.restore();
 
-	auto left = 0;
-	auto right = 0;
-	if (width() < st::introCoverMaxWidth) {
-		auto iconsMaxSkip = st::introCoverMaxWidth - st::introCoverLeft.width() - st::introCoverRight.width();
-		auto iconsSkip = st::introCoverIconsMinSkip + (iconsMaxSkip - st::introCoverIconsMinSkip) * (width() - st::introStepWidth) / (st::introCoverMaxWidth - st::introStepWidth);
-		auto outside = iconsSkip + st::introCoverLeft.width() + st::introCoverRight.width() - width();
-		left = -outside / 2;
-		right = -outside - left;
+	const auto size = st::introCoverIconSize;
+	const auto top = std::max(0, (height() - st::introCoverContentHeight) / 2);
+	const auto target = QRect(
+		(width() - size) / 2,
+		top + st::introCoverIconTop,
+		size,
+		size);
+	if (_coverEmoji && _coverEmoji->valid()) {
+		_coverEmoji->paintInCenter(p, target);
+	} else if (!_coverAnimation.coverEmojiFrame.isNull()) {
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		p.drawImage(target, _coverAnimation.coverEmojiFrame);
 	}
-	if (top < 0) {
-		auto shown = float64(coverHeight) / st::introCoverHeight;
-		const auto leftFull = left + st::introCoverLeft.width();
-		auto leftShown = int(base::SafeRound(shown * leftFull));
-		left = leftShown - st::introCoverLeft.width();
-		const auto rightFull = right + st::introCoverRight.width();
-		auto rightShown = int(base::SafeRound(shown * rightFull));
-		right = rightShown - st::introCoverRight.width();
-	}
-	st::introCoverLeft.paint(p, left, coverHeight - st::introCoverLeft.height(), width());
-	st::introCoverRight.paint(p, width() - right - st::introCoverRight.width(), coverHeight - st::introCoverRight.height(), width());
-
-	auto planeLeft = (width() - st::introCoverIcon.width()) / 2 - st::introCoverIconLeft;
-	auto planeTop = top + st::introCoverIconTop;
-	if (top < 0 && !_hasCover) {
-		const auto ratio = float64(st::introPlaneWidth / st::introPlaneHeight);
-		auto deltaLeft = -int(base::SafeRound(ratio * top));
-//		auto deltaTop = top;
-		planeLeft += deltaLeft;
-	//	planeTop += top;
-	}
-	st::introCoverIcon.paint(p, planeLeft, planeTop, width());
+	p.restore();
 }
 
 int Step::contentLeft() const {
@@ -541,19 +527,11 @@ int Step::contentLeft() const {
 }
 
 int Step::contentTop() const {
-	// Steps without a header keep their content in the middle.
-	auto result = blockTop()
-		+ (_header ? headerHeight() : (headerHeight() / 2));
 	if (_hasCover) {
-		const auto currentHeightFull = result + st::introNextTop + st::introContentTopAdd;
-		auto added = 1. - std::clamp(
-			float64(currentHeightFull - st::windowMinHeight)
-				/ (st::introStepHeightFull - st::windowMinHeight),
-			0.,
-			1.);
-		result += int(base::SafeRound(added * st::introContentTopAdd));
+		return std::max(0, (height() - st::introCoverContentHeight) / 2);
 	}
-	return result;
+	// Steps without a header keep their content in the middle.
+	return blockTop() + (_header ? headerHeight() : (headerHeight() / 2));
 }
 
 void Step::setErrorCentered(bool centered) {
@@ -589,7 +567,6 @@ void Step::prepareShowAnimated(Step *after) {
 	setInnerFocus();
 	if (hasCover() || after->hasCover()) {
 		_coverAnimation = prepareCoverAnimation(after);
-		prepareCoverMask();
 	} else {
 		auto leftSnapshot = after->prepareSlideAnimation();
 		auto rightSnapshot = prepareSlideAnimation();
@@ -603,6 +580,9 @@ Step::CoverAnimation Step::prepareCoverAnimation(Step *after) {
 	Ui::SendPendingMoveResizeEvents(this);
 
 	auto result = CoverAnimation();
+	if (after->_coverEmoji && after->_coverEmoji->valid()) {
+		result.coverEmojiFrame = after->_coverEmoji->frame();
+	}
 	result.title = Ui::FlatLabel::CrossFade(
 		after->_title,
 		_title,
@@ -619,6 +599,9 @@ Step::CoverAnimation Step::prepareCoverAnimation(Step *after) {
 }
 
 QPixmap Step::prepareContentSnapshot() {
+	if (hasCover()) {
+		return {};
+	}
 	auto otherTop = _description->y() + _description->height();
 	auto otherRect = myrtlrect(contentLeft(), otherTop, st::introStepWidth, height() - otherTop);
 	return Ui::GrabWidget(this, otherRect);
@@ -711,6 +694,23 @@ void Step::activate() {
 	}
 	_title->show();
 	_description->show(anim::type::instant);
+	if (_coverCredit) {
+		_coverCredit->show();
+		if (!_coverEmoji) {
+			const auto size = st::introCoverIconSize;
+			_coverEmoji = Lottie::MakeIcon({
+				.name = u"greeting"_q,
+				.sizeOverride = QSize(size, size),
+				.limitFps = true,
+			});
+		}
+		if (_coverEmoji->valid()) {
+			_coverEmoji->animate(
+				[=] { update(); },
+				0,
+				_coverEmoji->framesCount() - 1);
+		}
+	}
 	if (!_errorText.current().isEmpty()) {
 		_error->show(anim::type::instant);
 	}

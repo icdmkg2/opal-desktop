@@ -11,18 +11,9 @@ using "ui/widgets/widgets.style";
 countryRipple: defaultRippleAnimation;
 
 introCoverHeight: 208px;
-introCoverMaxWidth: 880px;
-introCoverIconsMinSkip: 120px;
-introCoverLeft: icon {{ "intro_left", introCoverIconsFg }};
-introCoverRight: icon {{ "intro_right", introCoverIconsFg }};
-introCoverIcon: icon {
-	{ "intro_plane_trace", introCoverPlaneTrace },
-	{ "intro_plane_inner", introCoverPlaneInner },
-	{ "intro_plane_outer", introCoverPlaneOuter },
-	{ "intro_plane_top", introCoverPlaneTop },
-};
-introCoverIconLeft: 50px;
-introCoverIconTop: 46px;
+introCoverIconTop: 19px;
+introCoverIconSize: 108px;
+introCoverContentHeight: 386px;
 
 introSettingsSkip: 10px;
 
@@ -32,10 +23,10 @@ introCoverTitle: FlatLabel(defaultFlatLabel) {
 	textFg: introTitleFg;
 	align: align(center);
 	style: TextStyle(defaultTextStyle) {
-		font: font(22px semibold);
+		font: font(34px semibold);
 	}
 }
-introCoverTitleTop: 136px;
+introCoverTitleTop: 140px;
 introCoverDescription: FlatLabel(defaultFlatLabel) {
 	textFg: introDescriptionFg;
 	align: align(center);
@@ -44,7 +35,13 @@ introCoverDescription: FlatLabel(defaultFlatLabel) {
 		lineHeight: 24px;
 	}
 }
-introCoverDescriptionTop: 174px;
+introCoverDescriptionTop: 194px;
+introCoverCredit: FlatLabel(introCoverDescription) {
+	style: TextStyle(defaultTextStyle) {
+		font: font(12px);
+	}
+}
+introCoverCreditTop: 327px;
 introTitle: FlatLabel(defaultFlatLabel) {
 	textFg: introTitleFg;
 	style: TextStyle(defaultTextStyle) {
@@ -90,16 +87,12 @@ introBoxField: InputField(defaultInputField) {
 
 introLink: defaultLinkButton;
 
-introPlaneWidth: 48px;
-introPlaneHeight: 38px;
 introHeight: 406px;
 introStepTopMin: 76px;
 introStepWidth: 380px;
 introNextTop: 266px;
 introNextSlide: 200px;
 introStepHeight: 384px;
-introContentTopAdd: 30px;
-introStepHeightFull: 590px;
 introSlideDuration: 200;
 introCoverDuration: 200;
 

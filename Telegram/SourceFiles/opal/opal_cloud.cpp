@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/click_handler_types.h"
 #include "lang/lang_keys.h"
 #include "opal/opal_backup.h"
+#include "opal/opal_colors.h"
 #include "opal/opal_data.h"
 #include "opal/opal_vault.h"
 #include "opal/opal_version.h"
@@ -29,6 +30,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/wrap/slide_wrap.h"
+#include "window/themes/window_theme.h"
 #include "window/window_session_controller.h"
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
@@ -309,12 +311,307 @@ void ShowLinkBox(
 		QVariant::fromValue(ClickHandlerContext{ .sessionWindow = weak }));
 }
 
+[[nodiscard]] QString RelativeBackupAge(TimeId created) {
+	if (created <= 0) {
+		return QString();
+	}
+	const auto now = base::unixtime::now();
+	const auto diff = std::max<int64>(0, int64(now) - int64(created));
+	if (diff < 60) {
+		return Opal::Tr(u"Just now"_q);
+	} else if (diff < 3600) {
+		const auto mins = int(diff / 60);
+		return (mins == 1)
+			? Opal::Tr(u"1 min ago"_q)
+			: Opal::Tr(u"%1 min ago"_q).arg(mins);
+	} else if (diff < 86400) {
+		const auto hours = int(diff / 3600);
+		return (hours == 1)
+			? Opal::Tr(u"1 hour ago"_q)
+			: Opal::Tr(u"%1 hours ago"_q).arg(hours);
+	} else if (diff < 2 * 86400) {
+		return Opal::Tr(u"Yesterday"_q);
+	}
+	const auto days = int(diff / 86400);
+	return Opal::Tr(u"%1 days ago"_q).arg(days);
+}
+
+[[nodiscard]] QColor RestoreAccentColor() {
+	auto accent = Opal::EffectiveColor(Opal::ColorSlot::Accent);
+	if (!accent.isValid() || accent.alpha() == 0) {
+		accent = st::windowActiveTextFg->c;
+	}
+	return accent;
+}
+
+class RestoreSummaryCard final : public Ui::RpWidget {
+public:
+	RestoreSummaryCard(not_null<QWidget*> parent, int count)
+	: RpWidget(parent)
+	, _count(count) {
+		resize(width(), 60);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override {
+		auto p = Painter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto accent = RestoreAccentColor();
+		const auto night = Window::Theme::IsNightMode();
+		const auto card = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+		const auto radius = 12.;
+
+		p.setPen(QPen(anim::with_alpha(accent, night ? 0.34 : 0.24), 1.));
+		p.setBrush(anim::with_alpha(accent, night ? 0.14 : 0.08));
+		p.drawRoundedRect(card, radius, radius);
+
+		auto glow = QRadialGradient(
+			QPointF(card.left() + 28., card.center().y()),
+			96.);
+		glow.setColorAt(0., anim::with_alpha(accent, night ? 0.24 : 0.14));
+		glow.setColorAt(1., anim::with_alpha(accent, 0.));
+		p.setPen(Qt::NoPen);
+		p.setBrush(glow);
+		p.drawRoundedRect(card, radius, radius);
+
+		// Leading circular icon badge.
+		const auto badgeRect = QRectF(card.left() + 14., card.center().y() - 16., 32., 32.);
+		p.setBrush(anim::with_alpha(accent, night ? 0.26 : 0.16));
+		p.drawEllipse(badgeRect);
+		const auto iconSize = st::menuIconRestore.size();
+		st::menuIconRestore.paint(
+			p,
+			int(badgeRect.center().x() - iconSize.width() / 2.),
+			int(badgeRect.center().y() - iconSize.height() / 2.),
+			width(),
+			accent);
+
+		const auto textLeft = int(badgeRect.right()) + 12;
+		const auto textWidth = std::max(0, width() - textLeft - 14);
+		const auto title = (_count == 0)
+			? Opal::Tr(u"No cloud backups found"_q)
+			: (_count == 1)
+			? Opal::Tr(u"1 encrypted backup available"_q)
+			: Opal::Tr(u"%1 encrypted backups available"_q).arg(_count);
+		const auto subtitle = (_count == 0)
+			? Opal::Tr(u"Turn on Opal Cloud backup to save your settings."_q)
+			: Opal::Tr(u"Choose a snapshot below to restore your Opal settings."_q);
+
+		p.setPen(st::windowBoldFg);
+		p.setFont(st::semiboldFont);
+		p.drawText(
+			QRect(textLeft, 12, textWidth, st::semiboldFont->height),
+			st::semiboldFont->elided(title, textWidth),
+			style::al_left);
+
+		p.setPen(st::windowSubTextFg);
+		p.setFont(st::normalFont);
+		p.drawText(
+			QRect(textLeft, 14 + st::semiboldFont->height, textWidth, st::normalFont->height),
+			st::normalFont->elided(subtitle, textWidth),
+			style::al_left);
+	}
+
+private:
+	int _count = 0;
+
+};
+
+struct RestoreItem {
+	QString id;
+	QString device;
+	QString dateText;
+	QString sizeText;
+	QString ageText;
+	TimeId created = 0;
+	int64 size = 0;
+};
+
+class RestoreBackupRow final : public Ui::AbstractButton {
+public:
+	RestoreBackupRow(
+		not_null<QWidget*> parent,
+		RestoreItem item,
+		bool latest)
+	: AbstractButton(parent)
+	, _item(std::move(item))
+	, _latest(latest) {
+		setPointerCursor(true);
+		resize(width(), 64);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override {
+		auto p = Painter(this);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto accent = RestoreAccentColor();
+		const auto night = Window::Theme::IsNightMode();
+		const auto over = isOver();
+		const auto down = isDown();
+		const auto card = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+		const auto radius = 12.;
+
+		const auto baseBg = _latest
+			? anim::with_alpha(accent, night ? 0.12 : 0.06)
+			: (night
+				? anim::with_alpha(st::windowFg->c, 0.045)
+				: anim::with_alpha(st::boxBg->c, 0.96));
+		const auto hoverBg = _latest
+			? anim::with_alpha(accent, night ? 0.20 : 0.12)
+			: anim::with_alpha(st::windowFg->c, night ? 0.085 : 0.055);
+		const auto border = _latest
+			? anim::with_alpha(accent, over ? 0.58 : 0.36)
+			: anim::with_alpha(st::windowFg->c, over ? 0.18 : 0.10);
+
+		p.setPen(QPen(border, 1.));
+		p.setBrush((over || down) ? hoverBg : baseBg);
+		p.drawRoundedRect(card, radius, radius);
+
+		// Restore action pill on the right.
+		const auto pillText = Opal::Tr(u"Restore"_q);
+		const auto pillTextW = st::semiboldFont->width(pillText);
+		const auto pillW = pillTextW + 24;
+		const auto pillH = 28;
+		const auto pillRect = QRectF(
+			card.right() - pillW - 12.,
+			card.center().y() - pillH / 2.,
+			pillW,
+			pillH);
+		const auto pillFill = _latest || over
+			? accent
+			: anim::with_alpha(accent, night ? 0.18 : 0.12);
+		const auto pillFg = (_latest || over)
+			? ((accent.lightnessF() > 0.62)
+				? QColor(20, 20, 28)
+				: QColor(255, 255, 255))
+			: accent;
+		p.setPen(Qt::NoPen);
+		p.setBrush(pillFill);
+		p.drawRoundedRect(pillRect, pillH / 2., pillH / 2.);
+		p.setPen(pillFg);
+		p.setFont(st::semiboldFont);
+		p.drawText(pillRect, pillText, style::al_center);
+
+		// Leading icon circle.
+		const auto badgeRect = QRectF(card.left() + 12., card.center().y() - 16., 32., 32.);
+		p.setBrush(_latest
+			? anim::with_alpha(accent, night ? 0.28 : 0.18)
+			: anim::with_alpha(st::windowFg->c, night ? 0.08 : 0.06));
+		p.drawEllipse(badgeRect);
+		const auto iconSize = st::menuIconArchive.size();
+		st::menuIconArchive.paint(
+			p,
+			int(badgeRect.center().x() - iconSize.width() / 2.),
+			int(badgeRect.center().y() - iconSize.height() / 2.),
+			width(),
+			_latest ? accent : st::windowSubTextFg->c);
+
+		// Text content.
+		const auto textLeft = int(badgeRect.right()) + 12;
+		const auto textRight = int(pillRect.left()) - 12;
+		const auto maxTextW = std::max(0, textRight - textLeft);
+
+		const auto topY = 12;
+		auto titleW = maxTextW;
+		if (_latest) {
+			const auto tag = Opal::Tr(u"LATEST"_q);
+			const auto tagFont = style::font(
+				std::max(9, st::normalFont->size() - 3),
+				style::FontFlag::Bold,
+				st::normalFont->family());
+			const auto tagW = tagFont->width(tag) + 12;
+			const auto tagH = tagFont->height + 4;
+			const auto shownTitleW = std::min(
+				st::semiboldFont->width(_item.dateText),
+				std::max(0, maxTextW - tagW - 8));
+			titleW = shownTitleW;
+			const auto tagRect = QRectF(
+				textLeft + shownTitleW + 8,
+				topY + (st::semiboldFont->height - tagH) / 2.,
+				tagW,
+				tagH);
+			p.setPen(Qt::NoPen);
+			p.setBrush(anim::with_alpha(accent, night ? 0.28 : 0.16));
+			p.drawRoundedRect(tagRect, 5., 5.);
+			p.setPen(night ? QColor(245, 242, 255) : accent);
+			p.setFont(tagFont);
+			p.drawText(tagRect, tag, style::al_center);
+		}
+		p.setPen(st::windowBoldFg);
+		p.setFont(st::semiboldFont);
+		p.drawText(
+			QRect(textLeft, topY, titleW, st::semiboldFont->height),
+			st::semiboldFont->elided(_item.dateText, titleW),
+			style::al_left);
+
+		auto metaParts = QStringList();
+		if (!_item.device.isEmpty()) {
+			metaParts.push_back(_item.device);
+		}
+		if (!_item.sizeText.isEmpty()) {
+			metaParts.push_back(_item.sizeText);
+		}
+		if (!_item.ageText.isEmpty()) {
+			metaParts.push_back(_item.ageText);
+		}
+		const auto meta = metaParts.join(u" · "_q);
+		p.setPen(st::windowSubTextFg);
+		p.setFont(st::normalFont);
+		p.drawText(
+			QRect(textLeft, topY + st::semiboldFont->height + 4, maxTextW, st::normalFont->height),
+			st::normalFont->elided(meta, maxTextW),
+			style::al_left);
+	}
+
+	void onStateChanged(State was, StateChangeSource source) override {
+		AbstractButton::onStateChanged(was, source);
+		update();
+	}
+
+private:
+	RestoreItem _item;
+	bool _latest = false;
+
+};
+
 void ShowRestoreList(
 		not_null<Window::SessionController*> controller,
 		const QJsonArray &backups) {
 	const auto weak = base::make_weak(controller);
-	const auto restore = [=](const QString &id) {
-		Get(u"/backups/"_q + id, [=](Answer answer) {
+	auto items = std::vector<RestoreItem>();
+	items.reserve(backups.size());
+	for (const auto &value : backups) {
+		const auto object = value.toObject();
+		const auto id = object.value(u"id"_q).toVariant().toString();
+		const auto createdValue = object.value(u"createdAt"_q);
+		const auto created = createdValue.isString()
+			? TimeId(QDateTime::fromString(
+				createdValue.toString(),
+				Qt::ISODateWithMs).toSecsSinceEpoch())
+			: TimeId(createdValue.toInteger());
+		const auto size = object.value(u"size"_q).toInteger();
+		const auto device = object.value(u"device"_q).toString().trimmed();
+		items.push_back({
+			.id = id,
+			.device = device,
+			.dateText = (created > 0)
+				? Ui::FormatDateTime(base::unixtime::parse(created))
+				: Opal::Tr(u"Unknown date"_q),
+			.sizeText = (size > 0) ? Ui::FormatSizeText(size) : QString(),
+			.ageText = RelativeBackupAge(created),
+			.created = created,
+			.size = size,
+		});
+	}
+	std::sort(items.begin(), items.end(), [](const RestoreItem &a, const RestoreItem &b) {
+		return a.created > b.created;
+	});
+
+	const auto restore = [=](const RestoreItem &item) {
+		if (const auto strong = weak.get()) {
+			strong->showToast(Opal::Tr(u"Loading backup..."_q));
+		}
+		Get(u"/backups/"_q + item.id, [=](Answer answer) {
 			const auto strong = weak.get();
 			if (!strong) {
 				return;
@@ -324,10 +621,16 @@ void ShowRestoreList(
 			}
 			const auto envelope = answer.json.object().value(
 				u"envelope"_q).toString().toUtf8();
+			const auto detail = !item.device.isEmpty()
+				? Opal::Tr(u"Enter the password for the backup from %1 (%2)."_q).arg(
+					item.dateText,
+					item.device)
+				: Opal::Tr(u"Enter the password for the backup from %1."_q).arg(
+					item.dateText);
 			AskBackupPassword(
 				strong,
-				Opal::Tr(u"Backup password"_q),
-				Opal::Tr(u"Enter the password this backup was made with."_q),
+				Opal::Tr(u"Restore backup"_q),
+				detail,
 				false,
 				[=](QString password) {
 					OpenBackupAsync(password, envelope, [=](
@@ -347,44 +650,27 @@ void ShowRestoreList(
 				});
 		});
 	};
+
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(rpl::single(Opal::Tr(u"Restore from the cloud"_q)));
 		box->setWidth(st::boxWideWidth);
-		box->setNoContentMargin(true);
-		if (backups.isEmpty()) {
-			box->addRow(object_ptr<Ui::FlatLabel>(
-				box,
-				rpl::single(Opal::Tr(u"No cloud backups yet."_q)),
-				st::boxLabel),
-				st::boxRowPadding + QMargins(0, 12, 0, 12));
-		}
-		for (const auto &value : backups) {
-			const auto object = value.toObject();
-			const auto id = object.value(u"id"_q).toVariant().toString();
-			// ISO 8601 from the server; seconds are accepted too.
-			const auto createdValue = object.value(u"createdAt"_q);
-			const auto created = createdValue.isString()
-				? TimeId(QDateTime::fromString(
-					createdValue.toString(),
-					Qt::ISODateWithMs).toSecsSinceEpoch())
-				: TimeId(createdValue.toInteger());
-			const auto size = object.value(u"size"_q).toInteger();
-			const auto device = object.value(u"device"_q).toString();
-			const auto title = Ui::FormatDateTime(
-				base::unixtime::parse(created))
-				+ u" · "_q
-				+ Ui::FormatSizeText(size);
-			const auto button = box->addRow(
-				object_ptr<Ui::SettingsButton>(
-					box,
-					rpl::single(title + u"\n"_q + device),
-					st::settingsButtonNoIcon),
-				style::margins());
-			button->setClickedCallback([=] {
+		box->setNoContentMargin(false);
+
+		box->addRow(
+			object_ptr<RestoreSummaryCard>(box, int(items.size())),
+			st::boxRowPadding + QMargins(0, 2, 0, 12));
+
+		for (auto i = std::size_t(0); i != items.size(); ++i) {
+			const auto item = items[i];
+			const auto row = box->addRow(
+				object_ptr<RestoreBackupRow>(box, item, i == 0),
+				st::boxRowPadding + QMargins(0, 0, 0, 8));
+			row->setClickedCallback([=] {
 				box->closeBox();
-				restore(id);
+				restore(item);
 			});
 		}
+
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	}));
 }
@@ -638,7 +924,7 @@ void FetchAnnouncements(base::weak_ptr<Window::SessionController> weak) {
 }
 
 // Scheduled backups. The backup password is kept on this PC, wrapped with
-// Windows DPAPI, so a backup can run without asking. None of these keys
+// system protection, so a backup can run without asking. None of these keys
 // ever leave this PC (see Private in opal_backup.cpp).
 [[nodiscard]] bool AutoOn() {
 	return StoredValue(kAutoOnKey).toBool()
@@ -677,7 +963,7 @@ void FetchAnnouncements(base::weak_ptr<Window::SessionController> weak) {
 	if (!AutoOn()) {
 		return Opal::Tr(u"Back up on a schedule without being asked each time. "
 			"Your backup password is kept on this PC, protected by your "
-			"Windows account. Backups stay end-to-end encrypted, and the "
+			"user account. Backups stay end-to-end encrypted, and the "
 			"cloud keeps your 10 latest."_q);
 	}
 	const auto last = StoredValue(kAutoLastKey).toVariant().toLongLong();
@@ -713,7 +999,7 @@ void RunAutoBackup(bool force = false) {
 		StoredValue(kAutoSecretKey).toString().toLatin1());
 	const auto password = QString::fromUtf8(UnprotectForThisPc(secret));
 	if (password.isEmpty()) {
-		// Another Windows user, or the secret is damaged.
+		// Another user, or the secret is damaged.
 		SetStoredValue(kAutoOnKey, false);
 		SetStoredValue(
 			kAutoStatusKey,
@@ -753,7 +1039,7 @@ void EnableAutoBackup(not_null<Window::SessionController*> controller) {
 		controller,
 		Opal::Tr(u"Backup password"_q),
 		Opal::Tr(u"Scheduled backups use this password. It is kept on this PC, "
-			"protected by your Windows account, so they can run without "
+			"protected by your user account, so they can run without "
 			"asking. Use the same one as your other backups."_q),
 		true,
 		[=](QString password) {

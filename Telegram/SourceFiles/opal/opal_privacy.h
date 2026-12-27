@@ -27,7 +27,7 @@ void ShowPrivacyScreen();
 // if one is set.
 void PanicHide();
 
-// System-wide hotkeys (Windows RegisterHotKey), kept in opal_data.json.
+// System-wide hotkeys, kept in opal_data.json.
 enum class Hotkey {
 	ToggleWindow,
 	Panic,

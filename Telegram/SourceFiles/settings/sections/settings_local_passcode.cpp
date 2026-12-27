@@ -1673,7 +1673,9 @@ void BuildManageContent(
 				.id = u"passcode/biometrics"_q,
 				.title = Platform::IsWindows()
 					? tr::lng_settings_use_winhello(tr::now)
-					: tr::lng_settings_use_touchid(tr::now),
+					: Platform::IsMac()
+					? tr::lng_settings_use_touchid(tr::now)
+					: tr::lng_settings_use_systempwd(tr::now),
 				.keywords = { u"biometrics"_q, u"touchid"_q, u"faceid"_q,
 					u"winhello"_q, u"fingerprint"_q },
 			};

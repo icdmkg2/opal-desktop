@@ -14,7 +14,7 @@ class SessionController;
 namespace Opal {
 
 // Opal updates come from the GitHub releases of this repository. A release
-// is a "vX.Y" tag with an OpalSetup-x64-X.Y.exe asset (the Inno installer).
+// is a "vX.Y" tag with a platform installer asset.
 inline constexpr auto kUpdateRepository = "icdmkg2/opal-desktop";
 
 // Checks for a newer release after startup and while Opal is running.

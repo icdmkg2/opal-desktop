@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_version.h"
 #include "settings/sections/settings_opal.h"
 #include "ui/effects/animations.h"
+#include "ui/emoji_config.h"
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/rp_widget.h"
@@ -26,7 +27,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "styles/style_layers.h"
-#include "styles/style_menu_icons.h"
 
 #include <QtGui/QPainterPath>
 #include <QtGui/QRadialGradient>
@@ -38,13 +38,13 @@ namespace {
 constexpr auto kWelcomeVersion = 1;
 
 constexpr auto kWidth = 460;
-constexpr auto kHeight = 630;
-constexpr auto kHero = 196;
-constexpr auto kSticker = 116;
-constexpr auto kSide = 28;
-constexpr auto kRowsTop = kHero + 104;
+constexpr auto kHeight = 548;
+constexpr auto kHero = 166;
+constexpr auto kSticker = 112;
+constexpr auto kSide = 22;
+constexpr auto kRowsTop = kHero + 12;
 constexpr auto kRowHeight = 64;
-constexpr auto kFooter = 68;
+constexpr auto kFooter = 88;
 constexpr auto kBlock = 66;
 
 constexpr auto kNext = 1;
@@ -81,7 +81,7 @@ const auto kLastSeenKey = u"last_seen_version"_q;
 }
 
 struct Feature {
-	const style::icon *icon = nullptr;
+	QString emoji;
 	QString title;
 	QString text;
 	bool shy = false; // The monkey hides its eyes over it (or when on).
@@ -91,7 +91,6 @@ struct Feature {
 };
 
 struct Page {
-	const style::icon *icon = nullptr;
 	QString sticker;
 	QString title;
 	QString subtitle;
@@ -101,12 +100,12 @@ struct Page {
 };
 
 [[nodiscard]] Feature Switch(
-		const style::icon *icon,
+		QString emoji,
 		QString title,
 		QString text,
 		Option option) {
 	return {
-		.icon = icon,
+		.emoji = std::move(emoji),
 		.title = title,
 		.text = text,
 		.on = [=] { return Enabled(option); },
@@ -116,7 +115,7 @@ struct Page {
 
 [[nodiscard]] std::vector<Page> Pages() {
 	auto ghost = Feature{
-		.icon = &st::menuIconStealth,
+		.emoji = u"👻"_q,
 		.title = Opal::Tr(u"Ghost mode"_q),
 		.text = Opal::Tr(u"Hide read receipts, typing and online status."_q),
 		.shy = true,
@@ -133,18 +132,18 @@ struct Page {
 		}
 	};
 	auto amoled = Switch(
-		&st::menuIconNightMode,
+		u"🌙"_q,
 		Opal::Tr(u"AMOLED black"_q),
 		Opal::Tr(u"Pure black night mode, switches to night if needed."_q),
 		Option::AmoledBlack);
 	amoled.needsNight = true;
 	const auto info = [](
-			const style::icon &icon,
+			QString emoji,
 			QString title,
 			QString text,
 			bool shy = false) {
 		return Feature{
-			.icon = &icon,
+			.emoji = std::move(emoji),
 			.title = title,
 			.text = text,
 			.shy = shy,
@@ -157,94 +156,94 @@ struct Page {
 			.subtitle = Opal::Tr(u"Everything you love about Telegram, plus tools for "
 				"privacy, speed and style. Here is a quick look."_q),
 			.features = {
-				info(st::menuIconStealth, Opal::Tr(u"Private by design"_q),
+				info(u"👻"_q, Opal::Tr(u"Private by design"_q),
 					Opal::Tr(u"Ghost mode, kept deleted messages, locked chats."_q)),
-				info(st::menuIconSearch, Opal::Tr(u"Faster everywhere"_q),
+				info(u"🔎"_q, Opal::Tr(u"Faster everywhere"_q),
 					Opal::Tr(u"A command palette, chat tabs and text snippets."_q)),
-				info(st::menuIconPalette, Opal::Tr(u"Looks the way you want"_q),
+				info(u"🎨"_q, Opal::Tr(u"Looks the way you want"_q),
 					Opal::Tr(u"Liquid glass, your own colors and a live aurora."_q)),
-				info(st::menuIconExperimental, Opal::Tr(u"Power tools built in"_q),
+				info(u"🧰"_q, Opal::Tr(u"Power tools built in"_q),
 					Opal::Tr(u"Media downloads, chat stats, inline answers."_q)),
 			},
 		},
 		{
-			.icon = &st::menuIconStealth,
+
 			.sticker = u"cloud_password/password_input"_q,
 			.title = Opal::Tr(u"Privacy, your way"_q),
 			.subtitle = Opal::Tr(u"Decide what others can see, and keep what "
 				"matters to you."_q),
 			.features = {
-				info(st::menuIconStealth, Opal::Tr(u"Ghost mode"_q),
+				info(u"👻"_q, Opal::Tr(u"Ghost mode"_q),
 					Opal::Tr(u"Read, type and watch stories without being seen."_q),
 					true),
-				info(st::menuIconRestore, Opal::Tr(u"Deleted and edited messages"_q),
+				info(u"🗂"_q, Opal::Tr(u"Deleted and edited messages"_q),
 					Opal::Tr(u"Removed messages and earlier edits stay with you."_q)),
-				info(st::menuIconLock, Opal::Tr(u"Hidden and locked chats"_q),
+				info(u"🔒"_q, Opal::Tr(u"Hidden and locked chats"_q),
 					Opal::Tr(u"Hide chats from the list or lock them with a code."_q),
 					true),
-				info(st::menuIconLinks, Opal::Tr(u"Clean links"_q),
+				info(u"🔗"_q, Opal::Tr(u"Clean links"_q),
 					Opal::Tr(u"Tracking parameters are cut from links you send."_q)),
 			},
 			.monkey = true,
 		},
 		{
-			.icon = &st::menuIconSearch,
+
 			.sticker = u"search"_q,
 			.title = Opal::Tr(u"Move faster"_q),
 			.subtitle = Opal::Tr(u"Shortcuts that take you anywhere in a couple "
 				"of keys."_q),
 			.features = {
-				info(st::menuIconSearch, Opal::Tr(u"Command palette"_q),
+				info(u"🔎"_q, Opal::Tr(u"Command palette"_q),
 					Opal::Tr(u"Press Ctrl+K to jump to any chat, action or setting."_q)),
-				info(st::menuIconChats, Opal::Tr(u"Chat tabs"_q),
+				info(u"💬"_q, Opal::Tr(u"Chat tabs"_q),
 					Opal::Tr(u"Keep the chats you are working in one click away."_q)),
-				info(st::menuIconEdit, Opal::Tr(u"Text snippets"_q),
+				info(u"✍"_q, Opal::Tr(u"Text snippets"_q),
 					Opal::Tr(u"Save replies you type often and insert them fast."_q)),
-				info(st::menuIconFave, Opal::Tr(u"Bookmarks and folder presets"_q),
+				info(u"⭐"_q, Opal::Tr(u"Bookmarks and folder presets"_q),
 					Opal::Tr(u"Star messages for later, set up folders in a tap."_q)),
 			},
 		},
 		{
-			.icon = &st::menuIconPalette,
+
 			.sticker = u"palette"_q,
 			.title = Opal::Tr(u"Your style"_q),
 			.subtitle = Opal::Tr(u"An interface that feels light, modern and "
 				"personal."_q),
 			.features = {
-				info(st::menuIconTransparent, Opal::Tr(u"Liquid glass"_q),
+				info(u"🫧"_q, Opal::Tr(u"Liquid glass"_q),
 					Opal::Tr(u"Frosted panels and bars over your wallpaper."_q)),
-				info(st::menuIconPalette, Opal::Tr(u"Colors and themes"_q),
+				info(u"🎨"_q, Opal::Tr(u"Colors and themes"_q),
 					Opal::Tr(u"Pick accent and bubble colors, share them as a theme."_q)),
-				info(st::menuIconChangeColors, Opal::Tr(u"Animated aurora"_q),
+				info(u"🌌"_q, Opal::Tr(u"Animated aurora"_q),
 					Opal::Tr(u"Soft moving light behind your chats."_q)),
-				info(st::menuIconCustomize, Opal::Tr(u"Icon packs and bubble shapes"_q),
+				info(u"✨"_q, Opal::Tr(u"Icon packs and bubble shapes"_q),
 					Opal::Tr(u"Swap icon styles, round or sharpen the corners."_q)),
 			},
 		},
 		{
-			.icon = &st::menuIconExperimental,
+
 			.sticker = u"stats"_q,
 			.title = Opal::Tr(u"Power tools"_q),
 			.subtitle = Opal::Tr(u"The little extras that save time every day."_q),
 			.features = {
-				info(st::menuIconDownload, Opal::Tr(u"Download all media"_q),
+				info(u"📥"_q, Opal::Tr(u"Download all media"_q),
 					Opal::Tr(u"Save every photo and video from a chat at once."_q)),
-				info(st::menuIconStats, Opal::Tr(u"Chat stats"_q),
+				info(u"📊"_q, Opal::Tr(u"Chat stats"_q),
 					Opal::Tr(u"See who talks the most and when, in any chat."_q)),
-				info(st::menuIconOrderPrice, Opal::Tr(u"Inline answers"_q),
+				info(u"💡"_q, Opal::Tr(u"Inline answers"_q),
 					Opal::Tr(u"Type a sum, a unit or a currency, get the result."_q)),
-				info(st::menuIconSoundOn, Opal::Tr(u"Playback speed"_q),
+				info(u"🎧"_q, Opal::Tr(u"Playback speed"_q),
 					Opal::Tr(u"Default speeds for voice messages and videos."_q)),
 			},
 		},
 		{
-			.icon = &st::menuIconCustomize,
+
 			.sticker = u"chat/sparkles_emoji"_q,
 			.title = Opal::Tr(u"Pick your look"_q),
 			.subtitle = Opal::Tr(u"Try a few, the app changes as you click."_q),
 			.features = {
 				Switch(
-					&st::menuIconTransparent,
+					u"🫧"_q,
 					Opal::Tr(u"Glass panels"_q),
 					Opal::Tr(u"Frosted chat list, bars and menus."_q),
 					Option::GlassPanels),
@@ -252,25 +251,23 @@ struct Page {
 			.custom = true,
 		},
 		{
-			.icon = &st::menuIconSettings,
-			.sticker = u"cloud_password/password_input"_q,
-			.title = Opal::Tr(u"Final touches"_q),
-			.subtitle = Opal::Tr(u"Turn on a few favorites now, change them any time."_q),
+			.sticker = u"winners"_q,
+			.title = Opal::Tr(u"You’re all set"_q),
+			.subtitle = Opal::Tr(u"Choose what to turn on before you start chatting."_q),
 			.features = {
 				ghost,
 				Switch(
-					&st::menuIconChats,
+					u"💬"_q,
 					Opal::Tr(u"Chat tabs"_q),
 					Opal::Tr(u"Tabs for your open chats above the messages."_q),
 					Option::ChatTabs),
 				Switch(
-					&st::menuIconChangeColors,
+					u"🌌"_q,
 					Opal::Tr(u"Animated aurora"_q),
 					Opal::Tr(u"Moving light behind the chat wallpaper."_q),
 					Option::AnimatedAurora),
 				amoled,
 			},
-			.monkey = true,
 		},
 	};
 }
@@ -280,10 +277,10 @@ constexpr auto kWhatsNewFor = "1.2";
 
 [[nodiscard]] std::vector<Page> WhatsNewPages() {
 	const auto info = [](
-			const style::icon &icon,
+			QString emoji,
 			QString title,
 			QString text) {
-		return Feature{ .icon = &icon, .title = title, .text = text };
+		return Feature{ .emoji = std::move(emoji), .title = title, .text = text };
 	};
 	return {
 		{
@@ -291,13 +288,13 @@ constexpr auto kWhatsNewFor = "1.2";
 			.title = Opal::Tr(u"What's new in Opal 1.2"_q),
 			.subtitle = Opal::Tr(u"Keep what matters, safely, wherever you are."_q),
 			.features = {
-				info(st::menuIconLock, Opal::Tr(u"Message vault"_q),
+				info(u"🔒"_q, Opal::Tr(u"Message vault"_q),
 					Opal::Tr(u"Save any message to an encrypted copy on this PC."_q)),
-				info(st::menuIconShare, Opal::Tr(u"Cloud backup"_q),
+				info(u"☁"_q, Opal::Tr(u"Cloud backup"_q),
 					Opal::Tr(u"End-to-end encrypted, log in with Telegram."_q)),
-				info(st::menuIconStealth, Opal::Tr(u"Ghost mode per chat"_q),
+				info(u"👻"_q, Opal::Tr(u"Ghost mode per chat"_q),
 					Opal::Tr(u"Pick reads, typing or stories, or exempt a chat."_q)),
-				info(st::menuIconExport, Opal::Tr(u"Backup files"_q),
+				info(u"📁"_q, Opal::Tr(u"Backup files"_q),
 					Opal::Tr(u"Everything Opal keeps in one file, with a password."_q)),
 			},
 		},
@@ -306,29 +303,29 @@ constexpr auto kWhatsNewFor = "1.2";
 			.title = Opal::Tr(u"Get more done"_q),
 			.subtitle = Opal::Tr(u"Ctrl+K knows about your selection now."_q),
 			.features = {
-				info(st::menuIconForward, Opal::Tr(u"Act on selected messages"_q),
+				info(u"📨"_q, Opal::Tr(u"Act on selected messages"_q),
 					Opal::Tr(u"Forward, translate, copy or vault from the palette."_q)),
-				info(st::menuIconSelect, Opal::Tr(u"Select chats"_q),
+				info(u"✅"_q, Opal::Tr(u"Select chats"_q),
 					Opal::Tr(u"Mute, archive, read or file many chats at once."_q)),
-				info(st::menuIconStats, Opal::Tr(u"Deep stats"_q),
+				info(u"📊"_q, Opal::Tr(u"Deep stats"_q),
 					Opal::Tr(u"When people write, top words, reply times."_q)),
-				info(st::menuIconPalette, Opal::Tr(u"Theme preview"_q),
+				info(u"🎨"_q, Opal::Tr(u"Theme preview"_q),
 					Opal::Tr(u"Try a store theme before keeping it."_q)),
 			},
 		},
 		{
-			.icon = &st::menuIconNightMode,
+
 			.sticker = u"palette"_q,
 			.title = Opal::Tr(u"Your look, your hours"_q),
 			.subtitle = Opal::Tr(u"Turn these on now or later in Opal Preferences."_q),
 			.features = {
 				Switch(
-					&st::menuIconSchedule,
+					u"⏰"_q,
 					Opal::Tr(u"Night mode on a schedule"_q),
 					Opal::Tr(u"Dark from 21:00 to 07:00, times are adjustable."_q),
 					Option::NightSchedule),
 				Switch(
-					&st::menuIconChats,
+					u"💬"_q,
 					Opal::Tr(u"Compact density"_q),
 					Opal::Tr(u"Shorter chat rows and tighter messages."_q),
 					Option::CompactDensity),
@@ -393,9 +390,11 @@ private:
 	[[nodiscard]] std::vector<Hit> hits() const;
 	[[nodiscard]] int hitAt(QPoint point) const;
 	[[nodiscard]] int rowAt(QPoint point) const;
-	[[nodiscard]] QRect rowRect(int index) const;
+	[[nodiscard]] bool finalPage(int index) const;
+	[[nodiscard]] QRect rowRect(int page, int index) const;
 	[[nodiscard]] int rowOffset(int page) const;
-	[[nodiscard]] QRect stickerRect(int shift) const;
+	[[nodiscard]] QRect stickerRect(int page, int shift) const;
+	[[nodiscard]] QRect progressRect(int index) const;
 	[[nodiscard]] Pickers pickers(int shift) const;
 
 	[[nodiscard]] Lottie::Icon *sticker(int index);
@@ -632,7 +631,23 @@ int Tour::rowOffset(int page) const {
 	return _pages[page].custom ? 3 : 0;
 }
 
-QRect Tour::rowRect(int index) const {
+bool Tour::finalPage(int index) const {
+	return !_whatsNew && index + 1 == int(_pages.size());
+}
+
+QRect Tour::rowRect(int page, int index) const {
+	if (finalPage(page)) {
+		const auto gap = S(10);
+		const auto left = S(kSide);
+		const auto tileWidth = (width() - 2 * left - gap) / 2;
+		return {
+			left + (index % 2) * (tileWidth + gap),
+			S(kRowsTop) + (index / 2) * S(118),
+			tileWidth,
+			S(108),
+		};
+	}
+	index += rowOffset(page);
 	return QRect(
 		S(kSide) - S(10),
 		S(kRowsTop) + index * S(kRowHeight),
@@ -640,13 +655,27 @@ QRect Tour::rowRect(int index) const {
 		S(kRowHeight) - S(4));
 }
 
-QRect Tour::stickerRect(int shift) const {
+QRect Tour::stickerRect(int page, int shift) const {
+	if (finalPage(page)) {
+		const auto side = S(96);
+		return { (width() - side) / 2 + shift, S(3), side, side };
+	}
 	const auto size = S(kSticker);
 	return QRect(
-		(width() - size) / 2 + shift,
-		(S(kHero) - size) / 2 + S(8),
+		width() - S(kSide) - size + shift,
+		(S(kHero) - size) / 2,
 		size,
 		size);
+}
+
+QRect Tour::progressRect(int index) const {
+	const auto count = int(_pages.size());
+	const auto gap = S(5);
+	const auto span = width() - 2 * S(kSide) + gap;
+	const auto left = index * span / count;
+	const auto right = (index + 1) * span / count;
+	return { S(kSide) + left, height() - S(kFooter) + S(5),
+		right - left - gap, S(20) };
 }
 
 Tour::Pickers Tour::pickers(int shift) const {
@@ -692,11 +721,12 @@ Tour::Pickers Tour::pickers(int shift) const {
 
 std::vector<Tour::Hit> Tour::hits() const {
 	auto result = std::vector<Tour::Hit>();
-	const auto center = height() - S(kFooter) / 2;
+	const auto center = height() - S(31);
 
 	const auto font = Font(14, true);
 	const auto primary = primaryText();
-	const auto pw = font->width(primary) + S(48);
+	const auto finish = finalPage(_page);
+	const auto pw = finish ? width() - 2 * S(kSide) : font->width(primary) + S(48);
 	const auto ph = S(40);
 	const auto primaryRect = QRect(
 		width() - S(kSide) - pw,
@@ -708,26 +738,24 @@ std::vector<Tour::Hit> Tour::hits() const {
 	const auto secondary = secondaryText();
 	const auto sw = font->width(secondary) + S(24);
 	result.push_back({
-		QRect(primaryRect.x() - S(8) - sw, center - ph / 2, sw, ph),
+		(finish
+			? QRect((width() - sw) / 2, height() - S(kFooter + 38), sw, S(30))
+			: QRect(primaryRect.x() - S(8) - sw, center - ph / 2, sw, ph)),
 		kSecondary,
 	});
 
-	auto x = S(kSide) - S(4);
 	for (auto i = 0; i != int(_pages.size()); ++i) {
-		const auto w = (i == _page) ? S(30) : S(16);
-		result.push_back({ QRect(x, center - S(10), w, S(20)), kDot + i });
-		x += w;
+		result.push_back({ progressRect(i), kDot + i });
 	}
 
 	if (!_pages[_page].sticker.isEmpty()) {
-		result.push_back({ stickerRect(0), kSticker_ });
+		result.push_back({ stickerRect(_page, 0), kSticker_ });
 	}
 
 	const auto &page = _pages[_page];
-	const auto offset = rowOffset(_page);
 	for (auto i = 0; i != int(page.features.size()); ++i) {
 		if (page.features[i].toggle) {
-			result.push_back({ rowRect(i + offset), kToggle + i });
+			result.push_back({ rowRect(_page, i), kToggle + i });
 		}
 	}
 	if (page.custom) {
@@ -756,9 +784,8 @@ int Tour::hitAt(QPoint point) const {
 
 int Tour::rowAt(QPoint point) const {
 	const auto &page = _pages[_page];
-	const auto offset = rowOffset(_page);
 	for (auto i = 0; i != int(page.features.size()); ++i) {
-		if (rowRect(i + offset).contains(point)) {
+		if (rowRect(_page, i).contains(point)) {
 			return i;
 		}
 	}
@@ -825,37 +852,30 @@ void Tour::keyPressEvent(QKeyEvent *e) {
 
 void Tour::paintHero(QPainter &p, float64 position) {
 	const auto hero = QRect(0, 0, width(), S(kHero));
-	const auto [c1, c2] = HeroColors(position);
 	auto gradient = QLinearGradient(hero.topLeft(), hero.bottomRight());
-	gradient.setColorAt(0., c1);
-	gradient.setColorAt(1., c2);
+	gradient.setColorAt(0., QColor(0x33, 0x20, 0x49));
+	gradient.setColorAt(0.52, QColor(0x1C, 0x18, 0x2C));
+	gradient.setColorAt(1., QColor(0x17, 0x34, 0x48));
 	p.fillRect(hero, gradient);
 
-	// Slow drifting lights.
 	const auto t = (crl::now() - _started) / 1000.;
-	const auto blob = [&](float64 x, float64 y, float64 r, int alpha) {
-		auto radial = QRadialGradient(QPointF(x, y), r);
-		radial.setColorAt(0., QColor(255, 255, 255, alpha));
-		radial.setColorAt(1., QColor(255, 255, 255, 0));
-		p.fillRect(hero, radial);
-	};
-	const auto w = float64(hero.width());
-	const auto h = float64(hero.height());
-	blob(w * (0.22 + 0.10 * std::sin(t * 0.35)),
-		h * (0.30 + 0.15 * std::cos(t * 0.42)),
-		S(150), 70);
-	blob(w * (0.80 + 0.08 * std::cos(t * 0.29)),
-		h * (0.75 + 0.12 * std::sin(t * 0.33)),
-		S(170), 55);
-	blob(w * (0.55 + 0.20 * std::sin(t * 0.21 + 1.)),
-		h * (0.10 + 0.10 * std::sin(t * 0.37)),
-		S(110), 40);
+	const auto accent = HeroColors(position).first;
+	auto glow = QRadialGradient(
+		QPointF(width() * (0.77 + 0.06 * std::sin(t * 0.35)), S(40)),
+		S(177));
+	auto tint = accent;
+	tint.setAlpha(96);
+	glow.setColorAt(0., tint);
+	tint.setAlpha(0);
+	glow.setColorAt(1., tint);
+	p.fillRect(hero, glow);
 
-	// A soft shade into the box background.
-	auto fade = QLinearGradient(0, hero.bottom() - S(40), 0, hero.bottom());
-	fade.setColorAt(0., QColor(0, 0, 0, 0));
-	fade.setColorAt(1., QColor(0, 0, 0, 28));
-	p.fillRect(hero, fade);
+	p.save();
+	p.translate(width() / 2., hero.height() * 0.43);
+	p.rotate(-9.);
+	p.setPen(QColor(0xDA, 0xC6, 0xFF, 46));
+	p.drawEllipse(QRectF(-width() * 0.7, -S(40), width() * 1.4, S(88)));
+	p.restore();
 }
 
 void Tour::paintHeroContent(
@@ -864,50 +884,34 @@ void Tour::paintHeroContent(
 		float64 opacity,
 		int shift) {
 	const auto &page = _pages[index];
+	const auto art = stickerRect(index, shift);
+	const auto finish = finalPage(index);
+	const auto left = S(kSide) + shift;
+	const auto available = finish ? width() - 2 * S(kSide) : art.x() - left - S(12);
 	p.setOpacity(opacity);
-	const auto white = QColor(255, 255, 255);
 
-	const auto rect = stickerRect(shift);
-	// A soft glow the sticker sits on.
-	const auto center = QPointF(rect.center()) + QPointF(.5, .5);
-	auto glow = QRadialGradient(center, rect.width() * 0.62);
-	glow.setColorAt(0., QColor(255, 255, 255, 90));
-	glow.setColorAt(0.7, QColor(255, 255, 255, 36));
-	glow.setColorAt(1., QColor(255, 255, 255, 0));
-	p.setPen(Qt::NoPen);
-	p.setBrush(glow);
-	p.drawEllipse(center, rect.width() * 0.62, rect.width() * 0.62);
+	const auto title = Font(26, true);
+	p.setFont(title);
+	p.setPen(QColor(0xF8, 0xF6, 0xFF));
+	const auto heading = QRect(left, S(finish ? 94 : 23), available, S(62));
+	const auto alignment = finish ? Qt::AlignHCenter : Qt::AlignLeft;
+	auto bounds = QRect();
+	p.drawText(
+		heading,
+		Qt::TextWordWrap | alignment | Qt::AlignTop,
+		page.title,
+		&bounds);
+
+	p.setFont(Font(13, false));
+	p.setPen(QColor(0xD6, 0xCB, 0xE7));
+	const auto top = bounds.bottom() + S(10);
+	p.drawText(
+		QRect(left, top, available, S(kHero) - top - S(10)),
+		Qt::TextWordWrap | alignment | Qt::AlignTop,
+		page.subtitle);
 
 	if (const auto icon = sticker(index)) {
-		icon->paintInCenter(p, rect);
-	} else if (page.icon) {
-		const auto image = page.icon->instance(white);
-		const auto ratio = image.devicePixelRatio();
-		const auto iw = image.width() / ratio * 1.6;
-		const auto ih = image.height() / ratio * 1.6;
-		p.drawImage(
-			QRectF(
-				rect.x() + (rect.width() - iw) / 2.,
-				rect.y() + (rect.height() - ih) / 2.,
-				iw,
-				ih),
-			image);
-	}
-
-	if (index > 0) {
-		const auto step = Font(11, true);
-		const auto label = Opal::Tr(u"STEP %1 OF %2"_q)
-			.arg(index)
-			.arg(int(_pages.size()) - 1);
-		p.setFont(step);
-		p.setPen(QColor(255, 255, 255, 190));
-		p.drawText(S(kSide) + shift, S(32), label);
-	} else {
-		const auto mark = Font(13, true);
-		const auto title = u"OPAL"_q;
-		p.setFont(mark);
-		p.setPen(QColor(255, 255, 255, 215));
-		p.drawText(S(kSide) + shift, S(32), title);
+		icon->paintInCenter(p, art);
 	}
 	p.setOpacity(1.);
 }
@@ -1087,23 +1091,9 @@ void Tour::paintPickers(QPainter &p, int index, int shift) {
 
 void Tour::paintPage(QPainter &p, int index, float64 opacity, int shift) {
 	const auto &page = _pages[index];
-	const auto accent = HeroColors(index).first;
 	const auto left = S(kSide) + shift;
 	const auto available = width() - 2 * S(kSide);
 	p.setOpacity(opacity);
-
-	const auto title = Font(22, true);
-	p.setFont(title);
-	p.setPen(st::windowBoldFg);
-	p.drawText(left, S(kHero) + S(44), page.title);
-
-	const auto subtitle = Font(14, false);
-	p.setFont(subtitle);
-	p.setPen(st::windowSubTextFg);
-	p.drawText(
-		QRect(left, S(kHero) + S(56), available, S(42)),
-		Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop,
-		page.subtitle);
 
 	if (page.custom) {
 		paintPickers(p, index, shift);
@@ -1111,46 +1101,56 @@ void Tour::paintPage(QPainter &p, int index, float64 opacity, int shift) {
 
 	const auto name = Font(14, true);
 	const auto text = Font(13, false);
-	const auto offset = rowOffset(index);
+	const auto finish = finalPage(index);
 	for (auto i = 0; i != int(page.features.size()); ++i) {
 		const auto &feature = page.features[i];
-		const auto row = rowRect(i + offset).translated(shift, 0);
+		const auto row = rowRect(index, i).translated(shift, 0);
 		const auto toggle = (feature.toggle != nullptr);
-		if (toggle && index == _page && _over == kToggle + i) {
-			p.setPen(Qt::NoPen);
-			p.setBrush(st::windowBgOver);
-			p.drawRoundedRect(row, S(14), S(14));
+		const auto on = toggle && feature.on();
+		const auto hovered = toggle && index == _page && _over == kToggle + i;
+		auto card = (finish && on) ? st::activeButtonBg->c : st::windowBgOver->c;
+		card.setAlphaF(card.alphaF()
+			* ((finish && on) ? (hovered ? 0.22 : 0.14) : (hovered ? 1. : 0.6)));
+		p.setPen(Qt::NoPen);
+		p.setBrush(card);
+		p.drawRoundedRect(row, S(12), S(12));
+
+		const auto tile = finish
+			? QRect(row.x() + S(12), row.y() + S(10), S(27), S(27))
+			: QRect(left + S(3),
+				row.y() + (row.height() - S(32)) / 2, S(32), S(32));
+		if (const auto emoji = Ui::Emoji::Find(feature.emoji)) {
+			const auto size = Ui::Emoji::GetSizeLarge();
+			const auto scale = tile.width() * float64(style::DevicePixelRatio()) / size;
+			p.save();
+			p.translate(tile.topLeft());
+			p.scale(scale, scale);
+			Ui::Emoji::Draw(p, emoji, size, 0, 0);
+			p.restore();
 		}
 
-		const auto tile = QRect(left, row.y() + (row.height() - S(42)) / 2,
-			S(42), S(42));
-		auto tint = accent;
-		tint.setAlphaF(0.15);
-		p.setPen(Qt::NoPen);
-		p.setBrush(tint);
-		p.drawRoundedRect(tile, S(12), S(12));
-		feature.icon->paintInCenter(p, tile, accent);
-
-		const auto textLeft = tile.x() + tile.width() + S(14);
-		const auto textRight = left + available - (toggle ? S(52) : 0);
+		const auto textLeft = finish ? tile.x() : tile.x() + tile.width() + S(14);
+		const auto textRight = finish
+			? row.right() - S(12)
+			: left + available - (toggle ? S(52) : 0);
+		const auto nameTop = row.y() + S(finish ? 57 : 24);
 		p.setFont(name);
 		p.setPen(st::windowBoldFg);
 		p.drawText(
 			textLeft,
-			row.y() + S(24),
+			nameTop,
 			name->elided(feature.title, textRight - textLeft));
 		p.setFont(text);
 		p.setPen(st::windowSubTextFg);
 		p.drawText(
-			QRect(textLeft, row.y() + S(30), textRight - textLeft, S(34)),
+			QRect(textLeft, nameTop + S(6), textRight - textLeft, S(38)),
 			Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop,
 			feature.text);
 
 		if (toggle) {
-			const auto on = feature.on();
 			const auto track = QRect(
-				left + available - S(38),
-				row.y() + (row.height() - S(22)) / 2,
+				finish ? row.right() - S(49) : left + available - S(38),
+				row.y() + (finish ? S(12) : (row.height() - S(22)) / 2),
 				S(38),
 				S(22));
 			auto off = st::windowSubTextFg->c;
@@ -1178,21 +1178,30 @@ void Tour::paintFooter(QPainter &p, float64 position) {
 		QRect(0, height() - S(kFooter), width(), st::lineWidth),
 		line);
 
-	const auto center = height() - S(kFooter) / 2;
-	const auto accent = QColor(st::activeButtonBg->c);
+	const auto accent = st::activeButtonBg->c;
 	auto dim = st::windowSubTextFg->c;
-	dim.setAlphaF(0.35);
-	auto x = float64(S(kSide));
+	dim.setAlphaF(0.25);
 	p.setPen(Qt::NoPen);
 	for (auto i = 0; i != int(_pages.size()); ++i) {
-		const auto closeness = std::max(0., 1. - std::abs(position - i));
-		const auto w = S(8) + S(16) * closeness;
-		p.setBrush(anim::color(dim, accent, closeness));
+		const auto section = progressRect(i);
+		const auto visited = std::clamp(position - i + 1., 0., 1.);
+		p.setBrush(anim::color(dim, accent,
+			(_over == kDot + i) ? std::max(visited, 0.6) : visited));
 		p.drawRoundedRect(
-			QRectF(x, center - S(4), w, S(8)),
-			S(4),
-			S(4));
-		x += w + S(8);
+			QRect(section.x(), section.center().y() - S(2),
+				section.width(), S(4)),
+			S(2), S(2));
+	}
+
+	if (!finalPage(_page)) {
+		const auto counter = Font(12, true);
+		p.setFont(counter);
+		p.setPen(st::windowSubTextFg);
+		p.drawText(
+			S(kSide),
+			height() - S(31) + counter->ascent - counter->height / 2,
+			QString::number(_page + 1) + u" / "_q + QString::number(_pages.size()));
+		p.setPen(Qt::NoPen);
 	}
 
 	const auto font = Font(14, true);

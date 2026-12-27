@@ -121,12 +121,21 @@ void TopBarActionButton::setLottieColor(const style::color *color) {
 void TopBarActionButton::setStyle(const TopBarActionButtonStyle &style) {
 	_bgColor = style.bgColor;
 	_fgColor = style.fgColor;
+	_borderColor = style.borderColor;
 	_rippleColor = _fgColor
 		? std::make_optional(
 			anim::with_alpha(
 				*_fgColor,
 				st::infoProfileTopBarBackdropRippleOpacity))
 		: std::nullopt;
+	update();
+}
+
+void TopBarActionButton::setPrimary(bool primary) {
+	if (_isPrimary == primary) {
+		return;
+	}
+	_isPrimary = primary;
 	update();
 }
 
@@ -170,6 +179,16 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 			p.setPen(QPen(
 				_fgColor ? *_fgColor : st::windowBoldFg->c,
 				border));
+			p.setBrush(Qt::NoBrush);
+			p.drawRoundedRect(
+				QRectF(rect()).marginsRemoved(
+					{ half, half, half, half }),
+				st::boxRadius - half,
+				st::boxRadius - half);
+		} else if (_borderColor && _borderColor->alpha() > 0) {
+			const auto border = 1.;
+			const auto half = border / 2.;
+			p.setPen(QPen(*_borderColor, border));
 			p.setBrush(Qt::NoBrush);
 			p.drawRoundedRect(
 				QRectF(rect()).marginsRemoved(

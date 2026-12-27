@@ -330,25 +330,29 @@ void LayerStackWidget::BackgroundWidget::paintEvent(QPaintEvent *e) {
 		Ui::Shadow::paint(p, myrtlrect(0, 0, mainMenuRight, height()), width(), st::boxRoundShadow, RectPart::Right);
 	}
 
-	if (_specialLayerCache.isNull() && !specialLayerBox.isEmpty()) {
+	if (_specialLayerCache.isNull()
+		&& !specialLayerBox.isEmpty()
+		&& specialLayerOpacity > 0.
+		&& layerBox.isEmpty()) {
 		// All cache images are taken together with their shadows,
-		// so we paint shadow only when there is no cache.
-		auto sides = RectPart::Left | RectPart::Right;
-		auto topCorners = (specialLayerBox.y() > 0);
-		auto bottomCorners = (specialLayerBox.y() + specialLayerBox.height() < height());
-		if (topCorners) {
-			sides |= RectPart::Top;
-		}
-		if (bottomCorners) {
-			sides |= RectPart::Bottom;
-		}
+		// so we paint shadow only when there is no cache. Skip it
+		// while a modal box is stacked on top so the dimmed special
+		// layer never leaves a rectangular shadow imprint behind it.
+		const auto topCorners = (specialLayerBox.y() > 0);
+		const auto bottomCorners = (specialLayerBox.y() + specialLayerBox.height() < height());
+		p.setOpacity(bgOpacity * specialLayerOpacity);
 		if (topCorners || bottomCorners) {
-			p.setClipRegion(QRegion(rect()) - specialLayerBox.marginsRemoved(QMargins(st::boxRadius, 0, st::boxRadius, 0)) - specialLayerBox.marginsRemoved(QMargins(0, st::boxRadius, 0, st::boxRadius)));
+			PaintLayerBoxShadow(p, specialLayerBox);
+		} else {
+			Ui::Shadow::paint(
+				p,
+				specialLayerBox,
+				width(),
+				st::boxRoundShadow,
+				Ui::SpecialLayerShadowCorners(),
+				RectPart::Left | RectPart::Right);
 		}
-		Ui::Shadow::paint(p, specialLayerBox, width(), st::boxRoundShadow, Ui::SpecialLayerShadowCorners(), sides);
-		if (topCorners || bottomCorners) {
-			p.setClipping(false);
-		}
+		p.setOpacity(bgOpacity);
 	}
 
 	if (!layerBox.isEmpty() && !_specialLayerCache.isNull() && overSpecialOpacity < bgOpacity) {
@@ -770,7 +774,7 @@ void LayerStackWidget::updateLayerBoxes() {
 		}
 		return QRect();
 	}();
-	const auto specialLayerBox = _specialLayer
+	const auto specialLayerBox = (_specialLayer && !_specialLayer->isHidden())
 		? _specialLayer->geometry()
 		: QRect();
 	_background->setLayerBoxes(specialLayerBox, layerBox);

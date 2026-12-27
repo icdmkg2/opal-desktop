@@ -9,7 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_lang.h"
 
 #include "intro/intro_phone.h"
-#include "core/version.h"
 #include "intro/intro_qr.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
@@ -26,11 +25,9 @@ StartWidget::StartWidget(
 	not_null<Data*> data)
 : Step(parent, account, data, true) {
 	setMouseTracking(true);
-	setTitleText(rpl::single(AppDisplayName.utf16()));
-	// Opal is not the official app, so it says what it is instead.
-	setDescriptionText(rpl::single(
-		Opal::Tr(u"Telegram, with more privacy, speed and style.\n"
-		u"Unofficial, built on Telegram Desktop."_q)));
+	setTitleText(rpl::single(Opal::Tr(u"Welcome to Opal"_q)));
+	setDescriptionText(rpl::single(Opal::Tr(
+		u"A Telegram client with more privacy.\nMake it yours."_q)));
 	show();
 }
 

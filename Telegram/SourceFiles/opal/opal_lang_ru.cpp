@@ -12,7 +12,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace Opal::details {
 
 void FillRussian(QHash<QString, QString> &map) {
-	map.reserve(814);
+	map.reserve(819);
+	map.insert(
+		u"Chat code, hidden chats"_q,
+		u"Код чата, скрытые чаты"_q);
+	map.insert(
+		u"Chat code, hidden chats, system authentication"_q,
+		u"Код чата, скрытые чаты, системная аутентификация"_q);
+	map.insert(
+		u"Unlock with system authentication"_q,
+		u"Разблокировка через системную аутентификацию"_q);
+	map.insert(
+		u"System authentication"_q,
+		u"Системная аутентификация"_q);
+	map.insert(
+		u"Add Ctrl, Alt, Shift or Super to the key."_q,
+		u"Добавьте к клавише Ctrl, Alt, Shift или Super."_q);
 	map.insert(
 		u"Search Opal Preferences"_q,
 		u"Поиск в настройках Opal"_q);
@@ -239,8 +254,8 @@ void FillRussian(QHash<QString, QString> &map) {
 		u"Back up now"_q,
 		u"Создать копию сейчас"_q);
 	map.insert(
-		u"Back up on a schedule without being asked each time. Your backup password is kept on this PC, protected by your Windows account. Backups stay end-to-end encrypted, and the cloud keeps your 10 latest."_q,
-		u"Создавать резервные копии по расписанию, не спрашивая каждый раз. Пароль резервной копии хранится на этом ПК и защищён вашей учётной записью Windows. Копии остаются зашифрованными сквозным шифрованием, а облако хранит 10 последних."_q);
+		u"Back up on a schedule without being asked each time. Your backup password is kept on this PC, protected by your user account. Backups stay end-to-end encrypted, and the cloud keeps your 10 latest."_q,
+		u"Создавать резервные копии по расписанию, не спрашивая каждый раз. Пароль резервной копии хранится на этом ПК и защищён вашей учётной записью. Копии остаются зашифрованными сквозным шифрованием, а облако хранит 10 последних."_q);
 	map.insert(
 		u"Back up to the cloud"_q,
 		u"Сохранить в облако"_q);
@@ -761,8 +776,8 @@ void FillRussian(QHash<QString, QString> &map) {
 		u"Filters"_q,
 		u"Фильтры"_q);
 	map.insert(
-		u"Final touches"_q,
-		u"Последние штрихи"_q);
+		u"You’re all set"_q,
+		u"Всё готово"_q);
 	map.insert(
 		u"Folder \""_q,
 		u"Папка «"_q);
@@ -1741,8 +1756,8 @@ void FillRussian(QHash<QString, QString> &map) {
 		u"Schedule a text message and pick Repeat. Opal keeps the next copies scheduled on Telegram's servers, so they go out even while it is closed, as long as you open it now and then."_q,
 		u"Запланируйте текстовое сообщение и выберите «Повторять». Opal держит следующие копии в отложенных на серверах Telegram, так что они отправятся, даже когда он закрыт, если вы иногда его открываете."_q);
 	map.insert(
-		u"Scheduled backups use this password. It is kept on this PC, protected by your Windows account, so they can run without asking. Use the same one as your other backups."_q,
-		u"Копии по расписанию используют этот пароль. Он хранится на этом ПК и защищён вашей учётной записью Windows, чтобы копии создавались без запроса. Используйте тот же пароль, что и для других копий."_q);
+		u"Scheduled backups use this password. It is kept on this PC, protected by your user account, so they can run without asking. Use the same one as your other backups."_q,
+		u"Копии по расписанию используют этот пароль. Он хранится на этом ПК и защищён вашей учётной записью, чтобы копии создавались без запроса. Используйте тот же пароль, что и для других копий."_q);
 	map.insert(
 		u"Scheduling"_q,
 		u"Расписание"_q);
@@ -2155,8 +2170,8 @@ void FillRussian(QHash<QString, QString> &map) {
 		u"Turn off what you never use. Save and Repeat are Opal's own: one click to Saved Messages, or the same message sent again."_q,
 		u"Выключите то, чем никогда не пользуетесь. «Сохранить» и «Повторить» — функции Opal: один клик в Избранное или повторная отправка того же сообщения."_q);
 	map.insert(
-		u"Turn on a few favorites now, change them any time."_q,
-		u"Включите любимое сейчас и меняйте когда угодно."_q);
+		u"Choose what to turn on before you start chatting."_q,
+		u"Выберите, что включить перед началом общения."_q);
 	map.insert(
 		u"Turn these on now or later in Opal Preferences."_q,
 		u"Включите сейчас или позже в настройках Opal."_q);
@@ -2301,6 +2316,12 @@ void FillRussian(QHash<QString, QString> &map) {
 	map.insert(
 		u"Wed"_q,
 		u"Ср"_q);
+	map.insert(
+		u"A Telegram client with more privacy.\nMake it yours."_q,
+		u"Клиент Telegram с большей приватностью.\nНастройте его по-своему."_q);
+	map.insert(
+		u"Unofficial · Built on Telegram Desktop"_q,
+		u"Неофициальный клиент · На базе Telegram Desktop"_q);
 	map.insert(
 		u"Welcome to Opal"_q,
 		u"Добро пожаловать в Opal"_q);
