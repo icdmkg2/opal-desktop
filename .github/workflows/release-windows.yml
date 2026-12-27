@@ -209,10 +209,4 @@ jobs:
           if (-not $setup) {
             throw "Installer not found in out\Release"
           }
-          $assets = gh release view $tag --repo "${{ github.repository }}" --json assets --jq '.assets[].name'
-          if ($LASTEXITCODE -ne 0) { throw "Cannot read release $tag" }
-          if ($assets -contains $setup.Name) {
-            Write-Host "Keeping the published installer. The new build is available as a workflow artifact."
-            exit 0
-          }
-          gh release upload $tag $setup.FullName --repo "${{ github.repository }}"
+          gh release upload $tag $setup.FullName --clobber --repo "${{ github.repository }}"
