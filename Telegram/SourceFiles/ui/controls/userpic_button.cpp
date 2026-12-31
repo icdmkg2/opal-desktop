@@ -50,6 +50,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
+#include "ui/userpic_roundness.h"
 #include "webrtc/webrtc_environment.h"
 #include "webrtc/webrtc_video_track.h"
 #include "window/window_controller.h"
@@ -1156,7 +1157,7 @@ void UserpicButton::showCustom(QImage &&image) {
 				std::move(small),
 				Images::CornersMask(_st.photoSize
 					* Ui::ForumUserpicRadiusMultiplier()))
-			: Images::Circle(std::move(small)));
+			: Ui::RoundUserpicImage(std::move(small)));
 	} else {
 		_userpic = CreateSquarePixmap(_st.photoSize, [&](Painter &p) {
 			fillShape(p, CreateDefaultGradientBrush(_st.photoSize));
@@ -1273,7 +1274,7 @@ void UserpicButton::prepareUserpicPixmap() {
 							std::move(image),
 							Images::CornersMask(size
 								* Ui::ForumUserpicRadiusMultiplier()))
-						: Images::Circle(std::move(image));
+						: Ui::RoundUserpicImage(std::move(image));
 					image.setDevicePixelRatio(style::DevicePixelRatio());
 					p.drawImage(0, 0, image);
 				}

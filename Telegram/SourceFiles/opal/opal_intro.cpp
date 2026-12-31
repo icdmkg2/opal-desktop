@@ -265,7 +265,7 @@ object_ptr<Ui::RpWidget> CreateIntroPhoneEmoji(QWidget *parent) {
 	const auto raw = result.data();
 	const auto size = st::introHeaderSize;
 	raw->resize(size, size);
-	const auto side = S(100);
+	const auto side = S(84);
 	const auto sticker = raw->lifetime().make_state<
 		std::unique_ptr<Lottie::Icon>>(Lottie::MakeIcon({
 			.name = u"phone"_q,

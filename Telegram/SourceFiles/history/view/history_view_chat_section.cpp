@@ -1225,11 +1225,11 @@ void ChatWidget::orderWidgets() {
 	}
 	_topBar->raise();
 	_topBarShadow->raise();
-	if (_kbScroll) {
-		_kbScroll->raise();
-	}
 	if (_bottomFade) {
 		_bottomFade->raise();
+	}
+	if (_kbScroll) {
+		_kbScroll->raise();
 	}
 	_bottom->raise();
 	_composeControls->raisePanels();
@@ -4925,7 +4925,7 @@ void ChatWidget::updateControlsGeometry() {
 	_cornerButtons.setBottomSkip(glassBottom);
 	if (_bottomFade) {
 		const auto fadeTop = composeTop - (bottomHeight ? 0 : glass.top());
-		_bottomFade->setGeometry(0, fadeTop, width(), height() - fadeTop);
+		_bottomFade->setGeometry(0, fadeTop, width(), glassBottom);
 		_bottomFade->setVisible(glassBottom > 0);
 	}
 	_scroll->move(tabsLeftSkip, scrollTop);

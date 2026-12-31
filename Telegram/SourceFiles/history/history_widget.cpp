@@ -10448,6 +10448,9 @@ void HistoryWidget::requestMessageData(MsgId msgId) {
 }
 
 bool HistoryWidget::checkSponsoredMessageBarVisibility() const {
+	if (!_history || !session().sponsoredMessages().isTopBarFor(_history)) {
+		return false;
+	}
 	const auto h = _list->height()
 		- (_kbScroll->isHidden() ? 0 : _kbScroll->height());
 	return (h > _scroll->height());
