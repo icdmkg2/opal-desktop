@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Rust Rewrite Prototype</title>
+    <script type="module" src="/main.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <aside class="sidebar">
+        <header class="sidebar-header">
+          <div class="brand-mark">R</div>
+          <div>
+            <strong>Rust Rewrite</strong>
+            <small>Desktop prototype</small>
+          </div>
+          <button class="icon-button" type="button" aria-label="More options">···</button>
+        </header>
+        <label class="search">
+          <span>⌕</span>
+          <input type="search" placeholder="Search" aria-label="Search chats" />
+        </label>
+        <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
+      </aside>
+      <section class="conversation">
+        <header class="conversation-header">
+          <div class="avatar large">S</div>
+          <div>
+            <strong>Saved Messages</strong>
+            <small>Rust command layer online</small>
+          </div>
+        </header>
+        <div id="messages" class="messages">
+          <div class="welcome-card">
+            <span class="welcome-icon">⚡</span>
+            <h1>A Rust foundation</h1>
+            <p>This prototype keeps the UI in Tauri and routes app behavior through Rust commands.</p>
+          </div>
+          <p class="message incoming">The first milestone is a small, cross-platform shell.</p>
+        </div>
+        <form id="composer" class="composer">
+          <input id="message-input" autocomplete="off" placeholder="Write a message" aria-label="Message" />
+          <button type="submit">Send</button>
+        </form>
+        <p id="status" class="status" aria-live="polite">Starting Rust backend…</p>
+      </section>
+    </main>
+  </body>
+</html>
