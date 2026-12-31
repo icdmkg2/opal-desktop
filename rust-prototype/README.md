@@ -9,4 +9,4 @@ npm install
 npm run tauri dev
 ```
 
-The `send_message` command is intentionally in-memory. It is the first seam for replacing prototype behavior with real Rust application services.
+The Rust `MessageService` owns message state behind Tauri commands. It is intentionally local for this milestone and is the seam for adding transport and persistence later.

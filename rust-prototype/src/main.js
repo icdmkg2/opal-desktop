@@ -25,22 +25,28 @@ function renderChats() {
   `).join("");
 }
 
-function appendMessage(text) {
-  const message = document.createElement("p");
-  message.className = "message outgoing";
-  message.textContent = text;
-  messages.append(message);
+function renderMessage(message) {
+  const element = document.createElement("p");
+  element.className = `message ${message.incoming ? "incoming" : "outgoing"}`;
+  element.dataset.messageId = message.id;
+  element.textContent = message.text;
+  messages.append(element);
+}
+
+async function loadMessages() {
+  const storedMessages = await invoke("list_messages");
+  storedMessages.forEach(renderMessage);
   messages.scrollTop = messages.scrollHeight;
 }
 
 composer.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const text = messageInput.value;
   try {
-    const message = await invoke("send_message", { text });
-    appendMessage(message);
+    const message = await invoke("send_message", { text: messageInput.value });
+    renderMessage(message);
     messageInput.value = "";
-    status.textContent = "Sent through the Rust command layer";
+    messages.scrollTop = messages.scrollHeight;
+    status.textContent = "Stored by the Rust message service";
   } catch (error) {
     status.textContent = error;
   }
@@ -53,3 +59,4 @@ async function loadStatus() {
 
 renderChats();
 loadStatus();
+loadMessages();
