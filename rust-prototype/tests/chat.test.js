@@ -99,6 +99,7 @@ test("desktop and mobile chat flows", async (t) => {
       event: {
         listen: async (name, handler) => {
           if(name==="telegram")window.emit=payload=>handler({payload})
+          if(name==="group-call")window.groupEvent=payload=>handler({payload})
           if(name==="call")window.callEvent=payload=>handler({payload})
           return () => {}
         },
@@ -122,6 +123,16 @@ test("desktop and mobile chat flows", async (t) => {
             else window.callEvent({stage:args.action==="hangup"?"ended":"connected"})
             return
           }
+          if(cmd==="secret_chats")return []
+          if(cmd==="sticker_sets")return [{id:"23",access_hash:"87",title:"Animals",count:1}]
+          if(cmd==="sticker_set")return [{key:"44",emoji:"🐈"}]
+          if(cmd==="send_sticker" || cmd==="pay_stars")return
+          if(cmd==="group_call_info")return {call:true,participants:2}
+          if(cmd==="group_call"){
+            if(args.action==="join")window.groupEvent({stage:"connected"})
+            return
+          }
+          if(cmd==="bot_button")return {kind:"stars",form_id:"9007199254740993",title:"Test invoice",invoice:{currency:"XTR",total:6}}
           if(cmd==="call_history")return []
           if (cmd === "auth_state") return { authorized: true, user_name: "Avery" }
           if (cmd === "list_chats") return rows
@@ -258,5 +269,27 @@ test("desktop and mobile chat flows", async (t) => {
   await page.locator("textarea").waitFor()
   await shot("narrow")
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 400)
+  await button("Back to chats").click()
+  await page.locator(".chat").filter({ hasText: "Design studio" }).click()
+  await button("Group video call").click()
+  await button("Join call").click()
+  await page.getByText("connected", { exact: true }).waitFor()
+  await page.keyboard.press("Escape")
+  await page.waitForFunction(() => window.calls.some(c => c.cmd === "group_call" && c.args.action === "leave"))
+  await button("Stickers").click()
+  await page.getByText("Animals").click()
+  await button("🐈").click()
+  assert.equal(await count("send_sticker"), 1)
+  await page.evaluate(() => window.emit({
+    type: "message", chat: "2", message: {
+      id: 21, text: "Test purchase", timestamp: 1700000000, reactions: [],
+      buttons: [{text:"Review invoice",kind:"buy"}],
+    },
+  }))
+  await button("Review invoice").click()
+  await button("Pay 6 Stars").waitFor()
+  assert.equal(await count("pay_stars"), 0)
+  await button("Pay 6 Stars").click()
+  assert.equal(await page.evaluate(() => window.calls.find(c => c.cmd === "pay_stars").args.formId), "9007199254740993")
   assert.deepEqual(errors, [])
 })

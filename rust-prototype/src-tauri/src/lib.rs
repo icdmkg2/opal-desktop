@@ -1,9 +1,14 @@
 mod accounts;
 mod actions;
+mod bots;
 mod calls;
 mod files;
+mod group_calls;
 mod live;
+mod payments;
 mod preferences;
+mod secrets;
+mod stickers;
 mod stories;
 
 use std::{collections::HashMap, path::PathBuf, sync::Mutex};
@@ -24,6 +29,7 @@ use tauri::Manager;
 
 struct TelegramService {
     calls: Mutex<Option<tokio::sync::mpsc::UnboundedSender<calls::Event>>>,
+    group_call: Mutex<Option<tokio::sync::mpsc::UnboundedSender<group_calls::Event>>>,
     api_id: Option<i32>,
     api_hash: Option<String>,
     session_path: PathBuf,
@@ -34,12 +40,15 @@ struct TelegramService {
     photos: Mutex<HashMap<String, ChatPhoto>>,
     pending: Mutex<HashMap<String, PathBuf>>,
     peers: Mutex<HashMap<String, PeerRef>>,
+    stickers: Mutex<HashMap<String, tl::enums::InputDocument>>,
+    secrets: Mutex<HashMap<i32, secrets::SecretChat>>,
 }
 
 impl TelegramService {
     fn new(session_path: PathBuf) -> Self {
         Self {
             calls: Mutex::new(None),
+            group_call: Mutex::new(None),
             api_id: std::env::var("TG_ID")
                 .ok()
                 .and_then(|value| value.parse().ok()),
@@ -52,6 +61,8 @@ impl TelegramService {
             photos: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
             peers: Mutex::new(HashMap::new()),
+            stickers: Mutex::new(HashMap::new()),
+            secrets: Mutex::new(HashMap::new()),
         }
     }
 
@@ -118,6 +129,7 @@ struct RemoteMessage {
     edited: bool,
     protected: bool,
     reactions: Vec<actions::Reaction>,
+    buttons: Vec<actions::BotButton>,
     entities: Vec<serde_json::Value>,
 }
 
@@ -163,6 +175,7 @@ impl From<Message> for RemoteMessage {
             reply: message.reply_to_message_id(),
             edited: matches!(&message.raw, tl::enums::Message::Message(m) if m.edit_date.is_some() && !m.edit_hide),
             reactions: actions::reactions(&message),
+            buttons: actions::buttons(&message),
             entities: actions::entities(&message),
             text: if attachment.is_some() || !message.text().is_empty() {
                 message.text().to_owned()
@@ -446,10 +459,19 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            bots::bot_button,
             calls::call_control,
             calls::call_history,
+            group_calls::group_call,
+            group_calls::group_call_info,
             accounts::open_account,
             files::send_voice,
+            payments::payment_form,
+            payments::pay_stars,
+            secrets::secret_chats,
+            stickers::sticker_sets,
+            stickers::sticker_set,
+            stickers::send_sticker,
             stories::stories,
             stories::story_preview,
             stories::story_media,

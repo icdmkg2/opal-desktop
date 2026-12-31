@@ -19,6 +19,8 @@ import {
   Pin,
   Search,
   Smile,
+  Sticker,
+  Users,
   Trash2,
   X,
 } from "lucide-react"
@@ -30,13 +32,14 @@ import {
   DropdownMenuItem as Item,
 } from "./components/dropdown-menu"
 import { Avatar, Modal, Icon, ErrorNote, invoke, day, today, clock, preview, bytes } from "./common"
-import { MessageText } from "./text"
+import { Link, MessageText } from "./text"
 import { Voice } from "./voice"
 import { Mic,Phone } from "lucide-react"
 import { Media } from "./media"
+import { StickerPicker } from "./sticker_picker"
 import { applyUpdate, mergeMessages, receipt, updateDialogs } from "./state"
 
-function Bubble({ m, chat, parent, prefs, act }) {
+function Bubble({ m, chat, parent, prefs, act, onBot }) {
   const [menu, show] = useState(false)
   const read = m.id <= chat.read_outbox
   const checks = m.outgoing && chat.kind === "Private chat"
@@ -79,6 +82,15 @@ function Bubble({ m, chat, parent, prefs, act }) {
             <button key={r.emoji} aria-pressed={r.mine} onClick={() => react(r.emoji)}>
               {r.emoji} {r.count}
             </button>
+          ))}
+        </div>
+      )}
+      {!!m.buttons?.length && (
+        <div className="botButtons">
+          {m.buttons.map((button, index) => (
+            button.kind === "url" || button.kind === "webview" ? (
+              <Link key={index} to={button.data}>{button.text}</Link>
+            ) : <button key={index} onClick={() => onBot(m, button)}>{button.text}</button>
           ))}
         </div>
       )}
@@ -184,6 +196,7 @@ export function Conversation({
   drafts,
   blocked,
   dial,
+  groupCall,
 }) {
   const chatId = chat.id
   const [items, setItems] = useState([])
@@ -401,6 +414,29 @@ export function Conversation({
       fail(e)
     }
   }
+  async function bot(m, button) {
+    try {
+      if (button.kind === "switch") {
+        change({ text: button.data || "" })
+        input.current?.focus()
+        return
+      }
+      if (button.kind === "copy") {
+        await navigator.clipboard.writeText(button.data || "")
+        return
+      }
+      const result = await invoke("bot_button", {
+        chatId,
+        messageId: m.id,
+        kind: button.kind,
+        callback: button.callback,
+      })
+      if (result.message || result.invoice || result.url) show({ action: "payment", result: { ...result, messageId: m.id } })
+      if (button.kind === "callback") load()
+    } catch (e) {
+      fail(e)
+    }
+  }
   async function choose() {
     try {
       const picked = await invoke("choose_file")
@@ -453,6 +489,7 @@ export function Conversation({
           <small>{typing ? "typing…" : chat.subtitle}</small>
         </div>
         {chat.kind==="Private chat" && <Icon title="Voice call" disabled={!dial} onClick={()=>dial(chat)}><Phone/></Icon>}
+        {(chat.kind === "Group" || chat.kind === "Channel") && <Icon title="Group video call" disabled={!groupCall} onClick={()=>groupCall(chat)}><Users/></Icon>}
         <Icon title="Search messages" onClick={() => search(query === null ? "" : null)}>
           <Search />
         </Icon>
@@ -530,7 +567,7 @@ export function Conversation({
                   {day(m.timestamp) === today() ? "Today" : day(m.timestamp)}
                 </span>
               )}
-              <Bubble {...{ chat, prefs, m, act }} parent={byId.get(m.reply)} />
+              <Bubble {...{ chat, prefs, m, act, onBot: bot }} parent={byId.get(m.reply)} />
             </div>
           ))}
         </div>
@@ -667,6 +704,9 @@ export function Conversation({
                   ))}
               </MenuContent>
             </Menu>
+            <Icon title="Stickers" disabled={sending || !!editing || !!file} onClick={() => show({ action: "stickers" })}>
+              <Sticker />
+            </Icon>
             {!editing && (
               <Icon
                 title={silent ? "Send with sound" : "Send silently"}
@@ -693,6 +733,27 @@ export function Conversation({
       {dialog?.action==="voice" && <Voice {...{chat,reply,silent,close}} sent={message=>{
         change({reply:null,silent:false});stick.current=true;feed.current?.({type:"message",chat:chatId,message});refresh();close()
       }}/>}
+      {dialog?.action === "stickers" && <StickerPicker chat={chat} close={close} sent={() => { refresh(); load() }} />}
+      {dialog?.action === "payment" && (
+        <Modal title={dialog.result.title || "Bot response"} close={() => !dialog.pending && close()}>
+          <p>{dialog.result.description || dialog.result.message}</p>
+          {dialog.result.invoice && <p>{dialog.result.invoice.test && "Test · "}{dialog.result.kind === "stars"
+            ? dialog.result.invoice.total + " Stars"
+            : dialog.result.invoice.total + " minor units · " + dialog.result.invoice.currency}</p>}
+          <ErrorNote error={dialog.error} />
+          {dialog.result.kind === "stars" && <Button disabled={dialog.pending} onClick={async () => {
+            show({ ...dialog, pending: true })
+            try {
+              await invoke("pay_stars", { chatId, messageId: dialog.result.messageId, formId: dialog.result.form_id })
+              close()
+              refresh()
+            } catch (e) {
+              show({ ...dialog, error: String(e) })
+            }
+          }}>Pay {dialog.result.invoice.total} Stars</Button>}
+          {dialog.result.url && <Link to={dialog.result.url}>{dialog.result.invoice ? "Open checkout" : "Open link"}</Link>}
+        </Modal>
+      )}
       {dialog?.action === "delete" && (
         <Modal title="Delete for everyone?" close={close}>
           <p>Telegram will remove this message for everyone. This can’t be undone.</p>

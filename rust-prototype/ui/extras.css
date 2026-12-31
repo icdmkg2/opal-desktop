@@ -27,3 +27,10 @@
 .thread .composeRow{gap:0}
 .thread .composeRow .icon[data-slot]{width:31px}
 }
+.botButtons,.stickerSets,.callStage{display:grid;gap:6px}
+.botButtons button,.stickerSet,.callStage{background:var(--tint);border-radius:12px;padding:10px}
+.stickerSet,.buttonRow{display:flex;align-items:center;gap:12px}
+.stickerSet small{margin-left:auto}
+.stickerGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:4px}
+.stickerGrid .sticker{font-size:30px;height:56px}
+.callStage{justify-items:center;padding:24px}

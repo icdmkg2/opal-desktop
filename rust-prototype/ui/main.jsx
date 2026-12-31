@@ -14,7 +14,7 @@ import {
   Plus,
   Moon,
   Sun,
-  Users, CircleDashed, UserRoundPlus, Phone,
+  Users, CircleDashed, UserRoundPlus, Phone, LockKeyhole,
 } from "lucide-react"
 import { Button } from "./components/button"
 import { Tabs, TabsList, TabsTrigger } from "./components/tabs"
@@ -36,6 +36,8 @@ import { Stories } from "./stories"
 import { Accounts, slot, preferenceKey } from "./accounts"
 import { Settings, defaults } from "./settings"
 import { Conversation } from "./conversation"
+import { GroupCall } from "./group_calls"
+import { Secrets } from "./secrets"
 import { updateDialogs } from "./state"
 import logo from "./opal.png"
 import "./style.css"
@@ -103,7 +105,9 @@ function Inbox({ account, rename, prefs, setPrefs }) {
   const [tab, setTab] = useState("All")
   const [query, search] = useState("")
   const [call,setCall]=useState(null)
+  const [groupChat,setGroupChat]=useState(null)
   const dial=chat=>{if(!call){setModal("");setCall({stage:"confirm",user:chat.id,title:chat.title})}}
+  const groupCall=chat=>{setModal("");setGroupChat(chat)}
   const [modal, setModal] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
@@ -277,6 +281,7 @@ function Inbox({ account, rename, prefs, setPrefs }) {
         ))}
         <Icon title="Calls" disabled={!!call} onClick={()=>setModal("calls")}><Phone/></Icon>
         <Icon title="Stories" onClick={()=>setModal("stories")}><CircleDashed/></Icon>
+        <Icon title="Secret chats" onClick={()=>setModal("secrets")}><LockKeyhole/></Icon>
         <div className="grow" />
         <Icon title="Accounts" onClick={()=>setModal("accounts")}><UserRoundPlus/></Icon>
         <Icon
@@ -393,7 +398,8 @@ function Inbox({ account, rename, prefs, setPrefs }) {
           {...{ chats, feed, prefs, refresh, setChats }}
           drafts={drafts.current}
           dial={call?null:dial}
-          blocked={!!modal||!!call}
+          groupCall={groupCall}
+          blocked={!!modal||!!call||!!groupChat}
         />
       ) : (
         <div className="welcome">
@@ -404,6 +410,8 @@ function Inbox({ account, rename, prefs, setPrefs }) {
       {modal==="calls" && <CallHistory {...{chats,close,dial}}/>}
       {modal==="accounts" && <Accounts close={close}/>}
       {modal==="stories" && <Stories chats={chats} close={close}/>}
+      {modal === "secrets" && <Secrets close={close} />}
+      {groupChat && <GroupCall chat={groupChat} close={() => setGroupChat(null)} />}
       {modal === "settings" && <Settings {...{ prefs, setPrefs, close, rename }} />}
       {modal === "new" && <NewChat {...{ close, open }} />}
       {alert && (

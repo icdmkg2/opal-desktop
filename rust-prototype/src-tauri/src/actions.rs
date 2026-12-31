@@ -1,6 +1,58 @@
 use super::{Account, Message, Peer, RemoteMessage, Serialize, tl};
 use serde_json::{Value, json};
 
+#[derive(serde::Serialize, Clone)]
+pub struct BotButton {
+    pub text: String,
+    pub kind: String,
+    pub data: Option<String>,
+    pub callback: Option<Vec<u8>>,
+}
+
+pub fn buttons(message: &Message) -> Vec<BotButton> {
+    let tl::enums::Message::Message(raw) = &message.raw else {
+        return vec![];
+    };
+    let Some(tl::enums::ReplyMarkup::ReplyInlineMarkup(markup)) = &raw.reply_markup else {
+        return vec![];
+    };
+    markup
+        .rows
+        .iter()
+        .flat_map(|row| {
+            let tl::enums::KeyboardInlineButtonRow::Row(row) = row;
+            row.buttons.iter().filter_map(|button| {
+                let tl::enums::KeyboardInlineButton::Button(button) = button;
+                let (kind, data) = match &button.r#type {
+                    tl::enums::InlineButtonType::Callback(_) => ("callback", None),
+                    tl::enums::InlineButtonType::Url(value) => ("url", Some(value.url.clone())),
+                    tl::enums::InlineButtonType::UrlAuth(value) => ("url", Some(value.url.clone())),
+                    tl::enums::InlineButtonType::WebView(value) => {
+                        ("webview", Some(value.url.clone()))
+                    }
+                    tl::enums::InlineButtonType::Buy => ("buy", None),
+                    tl::enums::InlineButtonType::SwitchInline(value) => {
+                        ("switch", Some(value.query.clone()))
+                    }
+                    tl::enums::InlineButtonType::Copy(value) => {
+                        ("copy", Some(value.copy_text.clone()))
+                    }
+                    _ => return None,
+                };
+                Some(BotButton {
+                    text: button.text.clone(),
+                    callback: match &button.r#type {
+                        tl::enums::InlineButtonType::Callback(value) => Some(value.data.clone()),
+                        _ => None,
+                    },
+                    kind: kind.into(),
+                    data,
+                })
+            })
+        })
+        .collect()
+}
+
 pub fn entities(message: &Message) -> Vec<Value> {
     use tl::enums::MessageEntity as E;
     message.fmt_entities().into_iter().flatten().filter_map(|entity|{

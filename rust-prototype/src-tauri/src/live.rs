@@ -84,6 +84,11 @@ pub async fn subscribe(window: tauri::Window, service: Account) -> Result<(), St
                         );
                         continue;
                     }
+                    U::Encryption(r) => {
+                        super::secrets::handle_update(&service, r.chat);
+                        let _ = app.emit_to(label.as_str(), "secret-chat", ());
+                        continue;
+                    }
                     U::Story(_) | U::ReadStories(_) => {
                         let _ = app.emit_to(label.as_str(), "stories-changed", ());
                         continue;

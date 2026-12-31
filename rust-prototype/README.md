@@ -29,6 +29,13 @@ The first launch asks for your phone number, Telegram code and, if enabled, two-
 - Stories can be browsed with timed photo and video playback, viewed-state updates, reactions, deletion for your own stories, and new 24-hour photo or MP4 stories for contacts, close friends or everyone.
 - Accounts opens up to five separate Tauri windows. Each window has its own Telegram SQLite session, update stream, drafts and local preferences. Account 2 and later ask for a separate sign-in.
 
+## Work in progress
+
+- Group and channel headers offer call creation, joining, mute and leave. Camera sharing is opt-in. Incoming video rendering is still missing. Test with a second device before relying on calls.
+- The secret chat panel lists incoming requests seen in this window. It cannot accept requests or exchange encrypted messages.
+- Bot keyboards support callbacks, copy, and links. A Stars invoice requires an explicit payment click. Card checkout is limited to a provider link. No live purchases have been tested.
+- The sticker picker lists installed packs and sends Telegram sticker documents. It shows emoji labels in place of artwork.
+
 ## Development
 
 Rebuild after frontend changes. The browser tests use a simulated Telegram service and an installed Chrome browser. Set `OPAL_TEST_BROWSER` to `msedge` for Edge.
@@ -41,4 +48,4 @@ python ../.agents/skills/process-inbox/scripts/workspace.py build-wait
 cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 ```
 
-This client remains under development. Group video calls, group moderation tools, secret chats, inline bots, payments, polls, games, stickers, contacts import, custom privacy exceptions and several advanced Telegram Desktop features remain incomplete. Native calls are implemented for one-to-one voice calls. WebView codec support controls which uploaded video and audio formats can play inline.
+This client remains under development. Group video calls, group moderation tools, secret chats, inline bots, payments, polls, games, stickers, contacts import, custom privacy exceptions and several advanced Telegram Desktop features remain incomplete. WebView codec support controls which uploaded video and audio formats can play inline.

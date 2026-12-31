@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Modal, invoke, ErrorNote } from "./common"
 import { Button } from "./components/button"
 
-function Link({ to, children }) {
+export function Link({ to, children }) {
   const [open, show] = useState(false)
   const [error, fail] = useState("")
   let url

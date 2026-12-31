@@ -74,6 +74,9 @@ pub fn release(window: &Window) {
         if let Some(tx) = service.calls.lock().unwrap().take() {
             let _ = tx.send(super::calls::Event::Shutdown);
         }
+        if let Some(group) = service.group_call.lock().unwrap().take() {
+            let _ = group.send(super::group_calls::Event::Leave);
+        }
         if let Some(client) = service.client.lock().unwrap().as_ref() {
             client.disconnect()
         }
