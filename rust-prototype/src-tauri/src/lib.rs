@@ -1,10 +1,12 @@
-use std::{
-    collections::HashMap,
-    path::PathBuf,
-    sync::Mutex,
-};
+use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
-use grammers_client::{client::{LoginToken, PasswordToken}, Client, SignInError};
+use grammers_client::{
+    Client, SignInError,
+    client::{LoginToken, PasswordToken},
+    message::Message,
+    peer::Peer,
+    tl,
+};
 use grammers_mtsender::SenderPool;
 use grammers_session::{storages::SqliteSession, types::PeerRef};
 use serde::Serialize;
@@ -23,7 +25,9 @@ struct TelegramService {
 impl TelegramService {
     fn new(session_path: PathBuf) -> Self {
         Self {
-            api_id: std::env::var("TG_ID").ok().and_then(|value| value.parse().ok()),
+            api_id: std::env::var("TG_ID")
+                .ok()
+                .and_then(|value| value.parse().ok()),
             api_hash: std::env::var("TG_HASH").ok(),
             session_path,
             client: Mutex::new(None),
@@ -63,17 +67,15 @@ struct AuthState {
     user_name: Option<String>,
 }
 
-
 #[derive(Serialize)]
 struct RemoteChat {
     id: String,
     title: String,
     subtitle: String,
-    avatar: String,
-    accent: String,
     preview: String,
-    updated_at: String,
-    unread: u32,
+    updated_at: Option<i64>,
+    unread: i32,
+    broadcast: bool,
 }
 
 #[derive(Serialize)]
@@ -81,74 +83,110 @@ struct RemoteMessage {
     id: i32,
     text: String,
     outgoing: bool,
-    timestamp: String,
+    sender: Option<String>,
+    timestamp: i64,
+}
+
+fn body(message: &Message) -> String {
+    if message.text().is_empty() {
+        if message.media().is_some() {
+            "Media attachment"
+        } else {
+            "Service or unsupported message"
+        }
+        .into()
+    } else {
+        message.text().to_owned()
+    }
+}
+
+impl From<Message> for RemoteMessage {
+    fn from(message: Message) -> Self {
+        Self {
+            id: message.id(),
+            text: body(&message),
+            outgoing: message.outgoing(),
+            sender: message.sender().and_then(Peer::name).map(str::to_owned),
+            timestamp: message.date().as_second(),
+        }
+    }
+}
+
+impl TelegramService {
+    fn peer(&self, id: &str) -> Result<PeerRef, String> {
+        self.peers
+            .lock()
+            .unwrap()
+            .get(id)
+            .copied()
+            .ok_or_else(|| "Refresh your chat list.".into())
+    }
 }
 
 #[tauri::command]
-async fn list_chats(service: State<'_, TelegramService>) -> Result<Vec<RemoteChat>, String> {
+async fn list_chats(
+    limit: usize,
+    service: State<'_, TelegramService>,
+) -> Result<Vec<RemoteChat>, String> {
     let client = service.client().await?;
-    if !client.is_authorized().await.map_err(|error| error.to_string())? {
-        return Err("Sign in before loading chats".to_owned());
-    }
     let mut dialogs = client.iter_dialogs();
     let mut chats = Vec::new();
     let mut peers = HashMap::new();
-    while let Some(dialog) = dialogs.next().await.map_err(|error| error.to_string())? {
+    while chats.len() < limit.min(1000) {
+        let Some(dialog) = dialogs.next().await.map_err(|error| error.to_string())? else {
+            break;
+        };
+        let tl::enums::Dialog::Dialog(raw) = &dialog.raw else {
+            continue;
+        };
         let peer = dialog.peer();
-        let id = peer
-            .id()
-            .bot_api_dialog_id()
-            .map(|id| id.to_string())
-            .unwrap_or_else(|| peer.id().to_string());
-        if let Some(peer_ref) = peer.to_ref().await.map_err(|error| error.to_string())? {
-            peers.insert(id.clone(), peer_ref);
-        }
-        let title = peer.name().unwrap_or("Telegram chat").to_owned();
-        let preview = dialog
-            .last_message
-            .as_ref()
-            .map(|message| message.text().to_owned())
-            .unwrap_or_default();
+        let id = peer.id().to_string();
+        let Some(reference) = peer.to_ref().await.map_err(|error| error.to_string())? else {
+            continue;
+        };
+        peers.insert(id.clone(), reference);
+        let (title, kind) = match peer {
+            Peer::User(user) if user.is_self() => ("Saved Messages".to_owned(), "Personal notes"),
+            Peer::User(user) => (user.full_name(), "Private chat"),
+            Peer::Group(_) => (peer.name().unwrap_or("Group").to_owned(), "Group"),
+            _ => (peer.name().unwrap_or("Channel").to_owned(), "Channel"),
+        };
+        let last = dialog.last_message.as_ref();
         chats.push(RemoteChat {
             id,
-            avatar: title.chars().next().unwrap_or('T').to_string(),
-            title,
-            subtitle: "Telegram".to_owned(),
-            accent: "#3390ec".to_owned(),
-            preview,
-            updated_at: String::new(),
-            unread: 0,
+            title: if title.is_empty() {
+                "Deleted account".into()
+            } else {
+                title
+            },
+            subtitle: peer
+                .username()
+                .map(|u| format!("@{u}"))
+                .unwrap_or_else(|| kind.into()),
+            preview: last.map(body).unwrap_or_default(),
+            updated_at: last.map(|m| m.date().as_second()),
+            unread: raw.unread_count,
+            broadcast: matches!(peer, Peer::Channel(_)),
         });
-        if chats.len() == 100 {
-            break;
-        }
     }
-    *service.peers.lock().expect("peer lock poisoned") = peers;
+    service.peers.lock().unwrap().extend(peers);
     Ok(chats)
 }
 
 #[tauri::command]
 async fn list_messages(
     chat_id: String,
+    before: Option<i32>,
     service: State<'_, TelegramService>,
 ) -> Result<Vec<RemoteMessage>, String> {
     let client = service.client().await?;
-    let peer = service
-        .peers
-        .lock()
-        .expect("peer lock poisoned")
-        .get(&chat_id)
-        .cloned()
-        .ok_or_else(|| "Load the chat list first".to_owned())?;
-    let mut messages = client.iter_messages(peer).limit(100);
+    let mut messages = client
+        .iter_messages(service.peer(&chat_id)?)
+        .offset_id(before.unwrap_or(0))
+        .limit(50);
     let mut result = Vec::new();
     while let Some(message) = messages.next().await.map_err(|error| error.to_string())? {
-        result.push(RemoteMessage {
-            id: message.id(),
-            text: message.text().to_owned(),
-            outgoing: message.outgoing(),
-            timestamp: message.date().to_string(),
-        });
+        result.push(RemoteMessage::from(message));
     }
     result.reverse();
     Ok(result)
@@ -160,24 +198,15 @@ async fn send_message(
     text: String,
     service: State<'_, TelegramService>,
 ) -> Result<RemoteMessage, String> {
+    if text.trim().is_empty() {
+        return Err("Enter a message.".into());
+    }
     let client = service.client().await?;
-    let peer = service
-        .peers
-        .lock()
-        .expect("peer lock poisoned")
-        .get(&chat_id)
-        .cloned()
-        .ok_or_else(|| "Load the chat list first".to_owned())?;
-    let message = client
-        .send_message(peer, text.trim())
+    client
+        .send_message(service.peer(&chat_id)?, text.trim())
         .await
-        .map_err(|error| error.to_string())?;
-    Ok(RemoteMessage {
-        id: message.id(),
-        text: message.text().to_owned(),
-        outgoing: true,
-        timestamp: message.date().to_string(),
-    })
+        .map(RemoteMessage::from)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -191,7 +220,10 @@ async fn auth_state(service: State<'_, TelegramService>) -> Result<AuthState, St
         });
     }
     let client = service.client().await?;
-    let authorized = client.is_authorized().await.map_err(|error| error.to_string())?;
+    let authorized = client
+        .is_authorized()
+        .await
+        .map_err(|error| error.to_string())?;
     let user_name = if authorized {
         client
             .get_me()
@@ -220,7 +252,10 @@ async fn request_login_code(
         .request_login_code(phone.trim(), api_hash)
         .await
         .map_err(|error| error.to_string())?;
-    *service.login_token.lock().expect("login token lock poisoned") = Some(token);
+    *service
+        .login_token
+        .lock()
+        .expect("login token lock poisoned") = Some(token);
     Ok("code_requested".to_owned())
 }
 
@@ -244,7 +279,10 @@ async fn submit_login_code(
             user_name: Some(user.first_name().unwrap_or("Telegram").to_owned()),
         }),
         Err(SignInError::PasswordRequired(token)) => {
-            *service.password_token.lock().expect("password token lock poisoned") = Some(token);
+            *service
+                .password_token
+                .lock()
+                .expect("password token lock poisoned") = Some(token);
             Ok(AuthState {
                 configured: true,
                 authorized: false,
@@ -252,7 +290,10 @@ async fn submit_login_code(
                 user_name: None,
             })
         }
-        Err(error) => Err(error.to_string()),
+        Err(error) => {
+            *service.login_token.lock().unwrap() = Some(token);
+            Err(error.to_string())
+        }
     }
 }
 
@@ -268,10 +309,14 @@ async fn submit_password(
         .expect("password token lock poisoned")
         .take()
         .ok_or_else(|| "Request a login code first".to_owned())?;
-    let user = client
-        .check_password(token, password)
-        .await
-        .map_err(|error| error.to_string())?;
+    let user = match client.check_password(token, password).await {
+        Ok(user) => user,
+        Err(SignInError::InvalidPassword(retry)) => {
+            *service.password_token.lock().unwrap() = Some(retry);
+            return Err("Incorrect password. Try again.".into());
+        }
+        Err(error) => return Err(error.to_string()),
+    };
     Ok(AuthState {
         configured: true,
         authorized: true,
@@ -284,11 +329,8 @@ async fn submit_password(
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let data_dir = app
-                .path()
-                .app_data_dir()
-                .unwrap_or_else(|_| PathBuf::from(".rust-prototype"));
-            let _ = std::fs::create_dir_all(&data_dir);
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
             app.manage(TelegramService::new(data_dir.join("telegram.session")));
             Ok(())
         })

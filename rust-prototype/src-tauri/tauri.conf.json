@@ -10,9 +10,11 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "rust-prototype",
-        "width": 800,
-        "height": 600
+        "title": "Opal",
+        "minWidth": 400,
+        "minHeight": 460,
+        "width": 1120,
+        "height": 740
       }
     ],
     "security": {
