@@ -10,6 +10,10 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+/src/index.html
+/src/assets/app.js
+/src/assets/index.css
+/src/assets/opal.png
 *.local
 
 # Editor directories and files

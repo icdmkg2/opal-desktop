@@ -1,9 +1,15 @@
+mod actions;
+mod files;
+mod live;
+mod preferences;
+
 use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
 use grammers_client::{
     Client, SignInError,
     client::{LoginToken, PasswordToken},
-    message::Message,
+    media::{ChatPhoto, Media},
+    message::{InputMessage, Message},
     peer::Peer,
     tl,
 };
@@ -19,6 +25,9 @@ struct TelegramService {
     client: Mutex<Option<Client>>,
     login_token: Mutex<Option<LoginToken>>,
     password_token: Mutex<Option<PasswordToken>>,
+    updates: Mutex<Option<tokio::sync::mpsc::Receiver<grammers_session::updates::UpdatesLike>>>,
+    photos: Mutex<HashMap<String, ChatPhoto>>,
+    pending: Mutex<HashMap<String, PathBuf>>,
     peers: Mutex<HashMap<String, PeerRef>>,
 }
 
@@ -33,6 +42,9 @@ impl TelegramService {
             client: Mutex::new(None),
             login_token: Mutex::new(None),
             password_token: Mutex::new(None),
+            updates: Mutex::new(None),
+            photos: Mutex::new(HashMap::new()),
+            pending: Mutex::new(HashMap::new()),
             peers: Mutex::new(HashMap::new()),
         }
     }
@@ -53,6 +65,7 @@ impl TelegramService {
             .map_err(|error| error.to_string())?;
         let pool = SenderPool::new(std::sync::Arc::new(session), self.api_id.unwrap());
         let client = Client::new(pool.handle);
+        *self.updates.lock().unwrap() = Some(pool.updates);
         tauri::async_runtime::spawn(pool.runner.run());
         *self.client.lock().expect("client lock poisoned") = Some(client.clone());
         Ok(client)
@@ -76,6 +89,15 @@ struct RemoteChat {
     updated_at: Option<i64>,
     unread: i32,
     broadcast: bool,
+    kind: &'static str,
+    pinned: bool,
+    muted: bool,
+    archived: bool,
+    photo: Option<String>,
+    top: i32,
+    read_outbox: i32,
+    read_inbox: i32,
+    channel: bool,
 }
 
 #[derive(Serialize)]
@@ -85,12 +107,35 @@ struct RemoteMessage {
     outgoing: bool,
     sender: Option<String>,
     timestamp: i64,
+    attachment: Option<files::Attachment>,
+    reply: Option<i32>,
+    edited: bool,
+    protected: bool,
+    reactions: Vec<actions::Reaction>,
+    entities: Vec<serde_json::Value>,
 }
 
 fn body(message: &Message) -> String {
+    if message.fmt_entities().is_some_and(|entities| {
+        entities
+            .iter()
+            .any(|e| matches!(e, tl::enums::MessageEntity::Spoiler(_)))
+    }) {
+        return "Spoiler".into();
+    }
     if message.text().is_empty() {
         if message.media().is_some() {
-            "Media attachment"
+            match message.media() {
+                Some(Media::Photo(_)) => "Photo",
+                Some(Media::Sticker(_)) => "Sticker",
+                Some(Media::Document(d)) if d.raw.voice => "Voice message",
+                Some(Media::Document(d)) if d.raw.video => "Video",
+                Some(Media::Document(_)) => "File",
+                Some(Media::Poll(_)) => "Poll",
+                Some(Media::Contact(_)) => "Contact",
+                Some(Media::Geo(_) | Media::Venue(_)) => "Location",
+                _ => "Media attachment",
+            }
         } else {
             "Service or unsupported message"
         }
@@ -102,9 +147,20 @@ fn body(message: &Message) -> String {
 
 impl From<Message> for RemoteMessage {
     fn from(message: Message) -> Self {
+        let attachment = files::attachment(&message);
         Self {
             id: message.id(),
-            text: body(&message),
+            protected: files::protected(&message),
+            reply: message.reply_to_message_id(),
+            edited: matches!(&message.raw, tl::enums::Message::Message(m) if m.edit_date.is_some() && !m.edit_hide),
+            reactions: actions::reactions(&message),
+            entities: actions::entities(&message),
+            text: if attachment.is_some() || !message.text().is_empty() {
+                message.text().to_owned()
+            } else {
+                body(&message)
+            },
+            attachment,
             outgoing: message.outgoing(),
             sender: message.sender().and_then(Peer::name).map(str::to_owned),
             timestamp: message.date().as_second(),
@@ -132,6 +188,7 @@ async fn list_chats(
     let mut dialogs = client.iter_dialogs();
     let mut chats = Vec::new();
     let mut peers = HashMap::new();
+    let mut photos = HashMap::new();
     while chats.len() < limit.min(1000) {
         let Some(dialog) = dialogs.next().await.map_err(|error| error.to_string())? else {
             break;
@@ -152,8 +209,32 @@ async fn list_chats(
             _ => (peer.name().unwrap_or("Channel").to_owned(), "Channel"),
         };
         let last = dialog.last_message.as_ref();
+        let photo = peer.photo(false).await.ok().flatten().and_then(|p| {
+            let tl::enums::InputFileLocation::InputPeerPhotoFileLocation(ref loc) = p.raw else {
+                return None;
+            };
+            let key = format!("{id}/{}", loc.photo_id);
+            photos.insert(key.clone(), p);
+            Some(key)
+        });
+        let tl::enums::PeerNotifySettings::Settings(settings) = &raw.notify_settings;
         chats.push(RemoteChat {
             id,
+            kind,
+            photo,
+            pinned: raw.pinned,
+            archived: raw.folder_id == Some(1),
+            muted: settings.mute_until.is_some_and(|t| {
+                t as i64
+                    > std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs() as i64
+            }),
+            top: raw.top_message,
+            read_outbox: raw.read_outbox_max_id,
+            read_inbox: raw.read_inbox_max_id,
+            channel: reference.id.kind() == grammers_session::types::PeerKind::Channel,
             title: if title.is_empty() {
                 "Deleted account".into()
             } else {
@@ -169,6 +250,7 @@ async fn list_chats(
             broadcast: matches!(peer, Peer::Channel(_)),
         });
     }
+    *service.photos.lock().unwrap() = photos;
     service.peers.lock().unwrap().extend(peers);
     Ok(chats)
 }
@@ -196,17 +278,43 @@ async fn list_messages(
 async fn send_message(
     chat_id: String,
     text: String,
+    reply: Option<i32>,
+    attachment: Option<String>,
+    as_photo: bool,
+    silent: bool,
     service: State<'_, TelegramService>,
 ) -> Result<RemoteMessage, String> {
-    if text.trim().is_empty() {
+    if text.trim().is_empty() && attachment.is_none() {
         return Err("Enter a message.".into());
     }
     let client = service.client().await?;
-    client
-        .send_message(service.peer(&chat_id)?, text.trim())
+    let mut input = InputMessage::new()
+        .text(text.trim())
+        .reply_to(reply)
+        .silent(silent);
+    if let Some(key) = &attachment {
+        let path = service
+            .pending
+            .lock()
+            .unwrap()
+            .get(key)
+            .cloned()
+            .ok_or("Choose the file again.")?;
+        let file = client.upload_file(path).await.map_err(|e| e.to_string())?;
+        input = if as_photo {
+            input.photo(file)
+        } else {
+            input.document(file)
+        };
+    }
+    let sent = client
+        .send_message(service.peer(&chat_id)?, input)
         .await
-        .map(RemoteMessage::from)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if let Some(key) = attachment {
+        service.pending.lock().unwrap().remove(&key);
+    }
+    Ok(sent.into())
 }
 
 #[tauri::command]
@@ -342,7 +450,25 @@ pub fn run() {
             submit_password,
             list_chats,
             list_messages,
-            send_message
+            send_message,
+            live::subscribe,
+            live::mark_read,
+            files::get_avatar,
+            files::get_media,
+            files::choose_file,
+            files::forget_file,
+            actions::search,
+            actions::update_message,
+            actions::change_chat,
+            actions::profile,
+            actions::edit_profile,
+            actions::devices,
+            actions::sign_out,
+            preferences::privacy,
+            preferences::set_privacy,
+            preferences::contacts,
+            preferences::typing,
+            actions::find_user
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

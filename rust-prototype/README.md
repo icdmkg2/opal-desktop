@@ -1,32 +1,40 @@
-# Telegram Rust Rewrite Prototype
+# Opal for Telegram
 
-This directory contains the Tauri desktop prototype and its Rust Telegram client.
-
-## Configure Telegram login
-
-Create an API application at [my.telegram.org](https://my.telegram.org) and keep the API ID and API hash private. The app reads them from environment variables.
-
-PowerShell:
-
-```powershell
-$env:TG_ID = "your-api-id"
-$env:TG_HASH = "your-api-hash"
-npm run tauri dev
-```
-
-The first launch asks for the account phone number, the Telegram login code, and the two-step verification password when enabled. Opal reuses the SQLite session in the platform app-data directory. Treat this file as a credential. The prototype does not encrypt it at rest.
-
-## Chat controls
-
-On desktop the first chat opens automatically. In a narrow window select a chat to open it. Search and unread filters apply to loaded chats. Use Load more chats at the end of the list and Older messages at the top of a conversation.
-
-Press Enter to send text or Shift+Enter for a new line. Drafts last until the app reloads. Broadcast channels are read-only. Attachments without captions appear as placeholders. Opening a chat does not mark it read.
-
-While the window is visible the app checks the open conversation every five seconds and refreshes the chat list every thirty seconds.
+Opal uses Tauri, a Rust MTProto client, and a React interface built with shadcn/ui and Lucide. The UI source lives in `ui/`. Vite writes the static client to `src/` for Tauri. The generated files are ignored.
 
 ## Run locally
 
+Create an application at [my.telegram.org](https://my.telegram.org). Keep the API ID and hash private. The Rust process reads only `TG_ID` and `TG_HASH` from its environment. If you saved them as Windows user variables, run these commands in PowerShell from this directory.
+
 ```powershell
-npm install
+$env:TG_ID = [Environment]::GetEnvironmentVariable("TG_ID", "User")
+$env:TG_HASH = [Environment]::GetEnvironmentVariable("TG_HASH", "User")
+npm ci
+python ../.agents/skills/process-inbox/scripts/workspace.py build-wait
 npm run tauri dev
 ```
+
+The first launch asks for your phone number, Telegram code and, if enabled, two-step verification password. The app reuses `telegram.session` in its platform app-data directory. Treat this SQLite file as a credential. Opal does not encrypt it at rest.
+
+## Chats
+
+- The first conversation opens as a preview on desktop. Select a chat to mark it read when the window is focused at the bottom of the conversation. Private chats use one check for sent messages and two for messages read through that point.
+- Chat list filters apply to loaded dialogs. Load more in batches of 100 up to 1,000. The search button in a conversation queries Telegram for up to 50 matches. The compose button opens a public username.
+- Enter sends and Shift+Enter adds a line. Use the bell for silent delivery. Right-click a bubble or use its menu for replies, reactions, forwarding and other actions. Delete requests removal for everyone after confirmation. Broadcast channels are read-only.
+- Choose a file with the paperclip. JPEG and PNG files can be sent as photos or as documents. Click images to enlarge them. Inline playback depends on WebView codecs. Use Save as for larger files. The inline limit is 32 MiB. Self-destructing media is excluded.
+- Telegram events update the active conversation and chat list. Opal also reconciles recent history when the window becomes visible and every 90 seconds while visible. Drafts and attachment selections last until the app reloads.
+- Settings include appearance, alerts, media, profile, devices and privacy. Profile and audience changes affect your Telegram account. Custom privacy exceptions are read-only. Read and typing controls govern activity from this client only.
+
+## Development
+
+Rebuild after frontend changes. The browser tests use a simulated Telegram service and an installed Chrome browser. Set `OPAL_TEST_BROWSER` to `msedge` for Edge.
+
+```powershell
+python ../.agents/skills/process-inbox/scripts/workspace.py build-wait
+npm run build
+npm test
+python ../.agents/skills/process-inbox/scripts/workspace.py build-wait
+cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+```
+
+This client is under development. Calls, stories, voice recording, multi-account switching, full moderation tools, custom privacy exceptions and other advanced Telegram Desktop features remain incomplete.
