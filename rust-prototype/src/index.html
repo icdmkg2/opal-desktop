@@ -4,46 +4,52 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>Rust Rewrite Prototype</title>
+    <title>Telegram Rust Rewrite</title>
     <script type="module" src="/main.js" defer></script>
   </head>
   <body>
     <main class="app-shell">
       <aside class="sidebar">
         <header class="sidebar-header">
+          <button id="menu-button" class="round-button" type="button" aria-label="Open menu">☰</button>
           <div class="brand-mark">R</div>
-          <div>
-            <strong>Rust Rewrite</strong>
-            <small>Desktop prototype</small>
+          <div class="brand-copy">
+            <strong>Telegram</strong>
+            <small>Rust rewrite</small>
           </div>
-          <button class="icon-button" type="button" aria-label="More options">···</button>
+          <button id="new-chat" class="round-button new-chat" type="button" aria-label="New message">✎</button>
         </header>
         <label class="search">
           <span>⌕</span>
-          <input type="search" placeholder="Search" aria-label="Search chats" />
+          <input id="search-input" type="search" placeholder="Search" aria-label="Search chats" />
         </label>
         <nav id="chat-list" class="chat-list" aria-label="Chats"></nav>
       </aside>
       <section class="conversation">
         <header class="conversation-header">
-          <div class="avatar large">S</div>
-          <div>
-            <strong>Saved Messages</strong>
-            <small>Rust command layer online</small>
+          <div id="conversation-avatar" class="avatar large">R</div>
+          <div class="conversation-heading">
+            <strong id="conversation-title">Rust Rewrite</strong>
+            <small id="conversation-subtitle">online</small>
+          </div>
+          <div class="conversation-actions">
+            <button class="round-button" type="button" aria-label="Search conversation">⌕</button>
+            <button class="round-button" type="button" aria-label="More conversation options">···</button>
           </div>
         </header>
         <div id="messages" class="messages">
-          <div class="welcome-card">
-            <span class="welcome-icon">⚡</span>
-            <h1>A Rust foundation</h1>
-            <p>This prototype keeps the UI in Tauri and routes app behavior through Rust commands.</p>
+          <div id="empty-state" class="empty-state" hidden>
+            <span>✦</span>
+            <strong>No messages yet</strong>
+            <small>Send the first message to this chat.</small>
           </div>
         </div>
         <form id="composer" class="composer">
-          <input id="message-input" autocomplete="off" placeholder="Write a message" aria-label="Message" />
-          <button type="submit">Send</button>
+          <button class="round-button" type="button" aria-label="Attach a file">＋</button>
+          <textarea id="message-input" rows="1" autocomplete="off" placeholder="Write a message" aria-label="Message"></textarea>
+          <button class="send-button" type="submit" aria-label="Send message">➤</button>
         </form>
-        <p id="status" class="status" aria-live="polite">Starting Rust backend…</p>
+        <p id="status" class="status" aria-live="polite">Starting Rust service…</p>
       </section>
     </main>
   </body>
