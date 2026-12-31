@@ -286,6 +286,14 @@ Build from source using the [Linux guide](docs/building-linux.md). The executabl
 ## 📝 What's new
 
 <details open>
+<summary><b>1.4.2</b></summary>
+
+- Windows refreshes the taskbar icon when you change it in Opal Preferences and when Explorer recreates the taskbar button.
+- Fixed issues with QR login, avatar shapes and sponsored chat banners on Windows and Linux.
+
+</details>
+
+<details>
 <summary><b>1.4.1</b></summary>
 
 - The Aurora welcome screen opens full screen and uses Telegram’s animated waving hand. Press Escape or choose **Exit full screen** to return to a window.
@@ -347,7 +355,7 @@ The installer lands in **out\Release**. Omit **installer** for Debug. Rerun the 
 
 **Where things are:** Opal's code lives in `Telegram/SourceFiles/opal/`. The settings page is `settings/sections/settings_opal.cpp`, and the style values are in `ui/opal.style`.
 
-**Publishing an update:** raise `OpalVersionStr` in `opal/opal_version.h` and `MyAppVersion` in the Inno script. For 1.4.1, the release tag is `v1.4.1`. Attach `OpalSetup-x64-1.4.1.exe` for Windows and `Opal-1.4.1-x86_64.AppImage` for Linux so each updater can find its package.
+**Publishing an update:** raise `OpalVersionStr` in `opal/opal_version.h` and `MyAppVersion` in the Inno script. For 1.4.2, the release tag is `v1.4.2`. Attach `OpalSetup-x64-1.4.2.exe` for Windows and `Opal-1.4.2-x86_64.AppImage` for Linux so each updater can find its package.
 
 </details>
 
