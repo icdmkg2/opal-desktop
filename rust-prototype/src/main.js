@@ -1,5 +1,14 @@
 const { invoke } = window.__TAURI__.core;
 
+const loginScreen = document.querySelector("#login-screen");
+const appShell = document.querySelector(".app-shell");
+const loginForm = document.querySelector("#login-form");
+const loginInput = document.querySelector("#login-input");
+const loginCopy = document.querySelector("#login-copy");
+const loginStatus = document.querySelector("#login-status");
+const loginFieldLabel = document.querySelector("#login-field-label");
+let loginStage = "phone";
+
 const chatList = document.querySelector("#chat-list");
 const messages = document.querySelector("#messages");
 const messageInput = document.querySelector("#message-input");
@@ -73,6 +82,14 @@ async function loadMessages() {
   messages.scrollTop = messages.scrollHeight;
 }
 
+async function loadChats() {
+  chats = await invoke("list_chats");
+  activeChatId = chats[0]?.id || "";
+  renderChats();
+  renderConversationHeader();
+  if (activeChatId) await loadMessages();
+}
+
 async function selectChat(chatId) {
   activeChatId = chatId;
   renderChats();
@@ -118,13 +135,87 @@ document.querySelector("#menu-button").addEventListener("click", () => {
   document.querySelector(".sidebar").classList.toggle("compact");
 });
 
+function setLoginStage(stage, message = "") {
+  loginStage = stage;
+  loginInput.value = "";
+  loginStatus.textContent = message;
+  if (stage === "configuration") {
+    loginFieldLabel.textContent = "Configuration required";
+    loginInput.disabled = true;
+    loginInput.placeholder = "Set TG_ID and TG_HASH, then restart";
+    loginCopy.textContent = "Set the TG_ID and TG_HASH environment variables before launching the app.";
+    return;
+  }
+  loginInput.disabled = false;
+  if (stage === "phone") {
+    loginFieldLabel.textContent = "Phone number";
+    loginInput.type = "tel";
+    loginInput.placeholder = "+1 555 123 4567";
+    loginCopy.textContent = "Use the phone number connected to your Telegram account.";
+  } else if (stage === "code") {
+    loginFieldLabel.textContent = "Login code";
+    loginInput.type = "text";
+    loginInput.inputMode = "numeric";
+    loginInput.placeholder = "12345";
+    loginCopy.textContent = "Telegram sent a login code to your active session or SMS.";
+  } else {
+    loginFieldLabel.textContent = "Two-step verification password";
+    loginInput.type = "password";
+    loginInput.placeholder = "Password";
+    loginCopy.textContent = "Your account has two-step verification enabled.";
+  }
+}
+
+loginForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  loginStatus.textContent = "Connecting to Telegram…";
+  try {
+    const value = loginInput.value;
+    let state;
+    if (loginStage === "phone") {
+      await invoke("request_login_code", { phone: value });
+      setLoginStage("code");
+      return;
+    }
+    if (loginStage === "code") {
+      state = await invoke("submit_login_code", { code: value });
+    } else {
+      state = await invoke("submit_password", { password: value });
+    }
+    if (state.stage === "password") {
+      setLoginStage("password");
+    } else if (state.authorized) {
+      loginScreen.hidden = true;
+      appShell.hidden = false;
+      await loadChats();
+      loginStatus.textContent = "Signed in";
+      status.textContent = `Signed in as ${state.user_name || "your Telegram account"}`;
+    }
+  } catch (error) {
+    loginStatus.textContent = error;
+  }
+});
+
 async function start() {
-  chats = await invoke("list_chats");
-  renderChats();
-  renderConversationHeader();
-  await loadMessages();
-  const info = await invoke("prototype_status");
-  status.textContent = `${info.backend} · ${info.transport}`;
+  appShell.hidden = true;
+  loginScreen.hidden = false;
+  try {
+    const state = await invoke("auth_state");
+    if (!state.configured) {
+      setLoginStage("configuration");
+      return;
+    }
+    if (!state.authorized) {
+      setLoginStage("phone");
+      return;
+    }
+    loginScreen.hidden = true;
+    appShell.hidden = false;
+    await loadChats();
+    status.textContent = `Signed in as ${state.user_name || "your Telegram account"}`;
+  } catch (error) {
+    setLoginStage("configuration", error);
+  }
 }
 
 start();

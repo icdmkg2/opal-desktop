@@ -1,6 +1,20 @@
-# Rust Rewrite Tauri Prototype
+# Telegram Rust Rewrite Prototype
 
-This directory is an isolated Tauri 2 desktop prototype for the Rust rewrite branch. It demonstrates a chat-oriented shell with a vanilla JavaScript frontend and Rust commands behind the UI.
+This directory contains the Tauri desktop prototype and its Rust Telegram client.
+
+## Configure Telegram login
+
+Create an API application at [my.telegram.org](https://my.telegram.org) and keep the API ID and API hash private. The app reads them from environment variables.
+
+PowerShell:
+
+```powershell
+$env:TG_ID = "your-api-id"
+$env:TG_HASH = "your-api-hash"
+npm run tauri dev
+```
+
+The first launch asks for the account phone number, the Telegram login code, and the two-step verification password when enabled. The MTProto session is stored in the platform app-data directory and reused on later launches.
 
 ## Run locally
 
@@ -8,5 +22,3 @@ This directory is an isolated Tauri 2 desktop prototype for the Rust rewrite bra
 npm install
 npm run tauri dev
 ```
-
-The Rust `MessageService` owns message state behind Tauri commands. It is intentionally local for this milestone and is the seam for adding transport and persistence later.

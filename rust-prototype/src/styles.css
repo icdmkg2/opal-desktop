@@ -79,3 +79,21 @@ button { cursor: pointer; }
   .message-row.outgoing .message-bubble { background: #31513c; }
   .empty-state strong { color: #dce8ef; }
 }
+.login-screen { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: #eef5fa; }
+.login-card { width: min(390px, 100%); padding: 34px; border: 1px solid #d9e4eb; border-radius: 18px; background: #fff; box-shadow: 0 16px 45px #53738a24; text-align: center; }
+.login-logo { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 18px; border-radius: 50%; color: #fff; background: #3390ec; font-size: 28px; transform: rotate(-35deg); }
+.login-card h1 { margin: 0 0 8px; font-size: 22px; }
+.login-card p { margin: 0 0 24px; color: #71818d; line-height: 1.45; }
+.login-card form { display: grid; gap: 8px; text-align: left; }
+.login-card label { color: #637580; font-size: 12px; font-weight: 650; }
+.login-card input { padding: 12px; border: 1px solid #d5e1e8; border-radius: 9px; outline: 0; }
+.login-card input:focus { border-color: #3390ec; box-shadow: 0 0 0 3px #3390ec22; }
+.login-card form button { margin-top: 8px; padding: 12px; border: 0; border-radius: 9px; color: #fff; background: #3390ec; font-weight: 650; }
+.login-status { min-height: 18px; margin: 16px 0 10px !important; color: #d45454 !important; font-size: 12px; }
+.login-help { color: #8a99a3; font-size: 11px; }
+@media (prefers-color-scheme: dark) {
+  .login-screen { background: #172832; }
+  .login-card { border-color: #34444e; background: #202b35; }
+  .login-card input { border-color: #3a4c57; color: #e7edf3; background: #273640; }
+  .login-card label, .login-card p, .login-help { color: #9eafb9; }
+}

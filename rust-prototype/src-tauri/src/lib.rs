@@ -1,15 +1,71 @@
 use std::{
-    fs,
+    collections::HashMap,
     path::PathBuf,
     sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
 };
 
-use serde::{Deserialize, Serialize};
+use grammers_client::{client::{LoginToken, PasswordToken}, Client, SignInError};
+use grammers_mtsender::SenderPool;
+use grammers_session::{storages::SqliteSession, types::PeerRef};
+use serde::Serialize;
 use tauri::{Manager, State};
 
-#[derive(Clone, Serialize, Deserialize)]
-struct Chat {
+struct TelegramService {
+    api_id: Option<i32>,
+    api_hash: Option<String>,
+    session_path: PathBuf,
+    client: Mutex<Option<Client>>,
+    login_token: Mutex<Option<LoginToken>>,
+    password_token: Mutex<Option<PasswordToken>>,
+    peers: Mutex<HashMap<String, PeerRef>>,
+}
+
+impl TelegramService {
+    fn new(session_path: PathBuf) -> Self {
+        Self {
+            api_id: std::env::var("TG_ID").ok().and_then(|value| value.parse().ok()),
+            api_hash: std::env::var("TG_HASH").ok(),
+            session_path,
+            client: Mutex::new(None),
+            login_token: Mutex::new(None),
+            password_token: Mutex::new(None),
+            peers: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn configured(&self) -> bool {
+        self.api_id.is_some() && self.api_hash.as_ref().is_some_and(|hash| !hash.is_empty())
+    }
+
+    async fn client(&self) -> Result<Client, String> {
+        if !self.configured() {
+            return Err("Set TG_ID and TG_HASH before starting the app".to_owned());
+        }
+        if let Some(client) = self.client.lock().expect("client lock poisoned").clone() {
+            return Ok(client);
+        }
+        let session = SqliteSession::open(&self.session_path)
+            .await
+            .map_err(|error| error.to_string())?;
+        let pool = SenderPool::new(std::sync::Arc::new(session), self.api_id.unwrap());
+        let client = Client::new(pool.handle);
+        tauri::async_runtime::spawn(pool.runner.run());
+        *self.client.lock().expect("client lock poisoned") = Some(client.clone());
+        Ok(client)
+    }
+}
+
+#[derive(Serialize)]
+struct AuthState {
+    configured: bool,
+    authorized: bool,
+    stage: &'static str,
+    user_name: Option<String>,
+}
+
+
+#[derive(Serialize)]
+struct RemoteChat {
     id: String,
     title: String,
     subtitle: String,
@@ -20,186 +76,208 @@ struct Chat {
     unread: u32,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-struct Message {
-    id: u64,
-    chat_id: String,
+#[derive(Serialize)]
+struct RemoteMessage {
+    id: i32,
     text: String,
     outgoing: bool,
     timestamp: String,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Store {
-    chats: Vec<Chat>,
-    messages: Vec<Message>,
-    next_message_id: u64,
-}
-
-struct MessageService {
-    store: Mutex<Store>,
-    path: PathBuf,
-}
-
-impl MessageService {
-    fn new(data_dir: PathBuf) -> Self {
-        let path = data_dir.join("messages.json");
-        let store = fs::read_to_string(&path)
-            .ok()
-            .and_then(|contents| serde_json::from_str(&contents).ok())
-            .unwrap_or_else(Self::default_store);
-        Self {
-            store: Mutex::new(store),
-            path,
+#[tauri::command]
+async fn list_chats(service: State<'_, TelegramService>) -> Result<Vec<RemoteChat>, String> {
+    let client = service.client().await?;
+    if !client.is_authorized().await.map_err(|error| error.to_string())? {
+        return Err("Sign in before loading chats".to_owned());
+    }
+    let mut dialogs = client.iter_dialogs();
+    let mut chats = Vec::new();
+    let mut peers = HashMap::new();
+    while let Some(dialog) = dialogs.next().await.map_err(|error| error.to_string())? {
+        let peer = dialog.peer();
+        let id = peer
+            .id()
+            .bot_api_dialog_id()
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| peer.id().to_string());
+        if let Some(peer_ref) = peer.to_ref().await.map_err(|error| error.to_string())? {
+            peers.insert(id.clone(), peer_ref);
+        }
+        let title = peer.name().unwrap_or("Telegram chat").to_owned();
+        let preview = dialog
+            .last_message
+            .as_ref()
+            .map(|message| message.text().to_owned())
+            .unwrap_or_default();
+        chats.push(RemoteChat {
+            id,
+            avatar: title.chars().next().unwrap_or('T').to_string(),
+            title,
+            subtitle: "Telegram".to_owned(),
+            accent: "#3390ec".to_owned(),
+            preview,
+            updated_at: String::new(),
+            unread: 0,
+        });
+        if chats.len() == 100 {
+            break;
         }
     }
-
-    fn default_store() -> Store {
-        Store {
-            chats: vec![
-                Chat {
-                    id: "saved".to_owned(),
-                    title: "Saved Messages".to_owned(),
-                    subtitle: "your personal cloud".to_owned(),
-                    avatar: "S".to_owned(),
-                    accent: "#6c8cff".to_owned(),
-                    preview: "A safe place to start".to_owned(),
-                    updated_at: "now".to_owned(),
-                    unread: 0,
-                },
-                Chat {
-                    id: "rust".to_owned(),
-                    title: "Rust Rewrite".to_owned(),
-                    subtitle: "online".to_owned(),
-                    avatar: "R".to_owned(),
-                    accent: "#eb6b9a".to_owned(),
-                    preview: "Let’s build something fast.".to_owned(),
-                    updated_at: "10:42".to_owned(),
-                    unread: 2,
-                },
-                Chat {
-                    id: "telegram".to_owned(),
-                    title: "Telegram Desktop".to_owned(),
-                    subtitle: "last seen recently".to_owned(),
-                    avatar: "T".to_owned(),
-                    accent: "#45a6e8".to_owned(),
-                    preview: "Cross-platform notes".to_owned(),
-                    updated_at: "09:18".to_owned(),
-                    unread: 0,
-                },
-            ],
-            messages: vec![
-                Message {
-                    id: 1,
-                    chat_id: "rust".to_owned(),
-                    text: "Let’s build something fast.".to_owned(),
-                    outgoing: false,
-                    timestamp: "10:42".to_owned(),
-                },
-                Message {
-                    id: 2,
-                    chat_id: "rust".to_owned(),
-                    text: "A Rust core with a focused desktop UI sounds good.".to_owned(),
-                    outgoing: true,
-                    timestamp: "10:43".to_owned(),
-                },
-            ],
-            next_message_id: 3,
-        }
-    }
-
-    fn persist(&self, store: &Store) {
-        if let Some(parent) = self.path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if let Ok(contents) = serde_json::to_string_pretty(store) {
-            let _ = fs::write(&self.path, contents);
-        }
-    }
-
-    fn chats(&self) -> Vec<Chat> {
-        self.store
-            .lock()
-            .expect("message service lock poisoned")
-            .chats
-            .clone()
-    }
-
-    fn messages(&self, chat_id: &str) -> Vec<Message> {
-        self.store
-            .lock()
-            .expect("message service lock poisoned")
-            .messages
-            .iter()
-            .filter(|message| message.chat_id == chat_id)
-            .cloned()
-            .collect()
-    }
-
-    fn send(&self, chat_id: String, text: String) -> Result<Message, String> {
-        let text = text.trim();
-        if text.is_empty() {
-            return Err("Message cannot be empty".to_owned());
-        }
-        let mut store = self.store.lock().expect("message service lock poisoned");
-        if !store.chats.iter().any(|chat| chat.id == chat_id) {
-            return Err("Chat not found".to_owned());
-        }
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|time| time.as_secs().to_string())
-            .unwrap_or_else(|_| "0".to_owned());
-        let message = Message {
-            id: store.next_message_id,
-            chat_id: chat_id.clone(),
-            text: text.to_owned(),
-            outgoing: true,
-            timestamp,
-        };
-        store.next_message_id += 1;
-        if let Some(chat) = store.chats.iter_mut().find(|chat| chat.id == chat_id) {
-            chat.preview = text.to_owned();
-            chat.updated_at = "now".to_owned();
-        }
-        store.messages.push(message.clone());
-        self.persist(&store);
-        Ok(message)
-    }
-}
-
-#[derive(Serialize)]
-struct PrototypeStatus {
-    name: &'static str,
-    backend: &'static str,
-    transport: &'static str,
+    *service.peers.lock().expect("peer lock poisoned") = peers;
+    Ok(chats)
 }
 
 #[tauri::command]
-fn prototype_status() -> PrototypeStatus {
-    PrototypeStatus {
-        name: "Rust rewrite prototype",
-        backend: "Rust + Tauri 2",
-        transport: "Local Rust service",
+async fn list_messages(
+    chat_id: String,
+    service: State<'_, TelegramService>,
+) -> Result<Vec<RemoteMessage>, String> {
+    let client = service.client().await?;
+    let peer = service
+        .peers
+        .lock()
+        .expect("peer lock poisoned")
+        .get(&chat_id)
+        .cloned()
+        .ok_or_else(|| "Load the chat list first".to_owned())?;
+    let mut messages = client.iter_messages(peer).limit(100);
+    let mut result = Vec::new();
+    while let Some(message) = messages.next().await.map_err(|error| error.to_string())? {
+        result.push(RemoteMessage {
+            id: message.id(),
+            text: message.text().to_owned(),
+            outgoing: message.outgoing(),
+            timestamp: message.date().to_string(),
+        });
     }
+    result.reverse();
+    Ok(result)
 }
 
 #[tauri::command]
-fn list_chats(service: State<'_, MessageService>) -> Vec<Chat> {
-    service.chats()
-}
-
-#[tauri::command]
-fn list_messages(chat_id: String, service: State<'_, MessageService>) -> Vec<Message> {
-    service.messages(&chat_id)
-}
-
-#[tauri::command]
-fn send_message(
+async fn send_message(
     chat_id: String,
     text: String,
-    service: State<'_, MessageService>,
-) -> Result<Message, String> {
-    service.send(chat_id, text)
+    service: State<'_, TelegramService>,
+) -> Result<RemoteMessage, String> {
+    let client = service.client().await?;
+    let peer = service
+        .peers
+        .lock()
+        .expect("peer lock poisoned")
+        .get(&chat_id)
+        .cloned()
+        .ok_or_else(|| "Load the chat list first".to_owned())?;
+    let message = client
+        .send_message(peer, text.trim())
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(RemoteMessage {
+        id: message.id(),
+        text: message.text().to_owned(),
+        outgoing: true,
+        timestamp: message.date().to_string(),
+    })
+}
+
+#[tauri::command]
+async fn auth_state(service: State<'_, TelegramService>) -> Result<AuthState, String> {
+    if !service.configured() {
+        return Ok(AuthState {
+            configured: false,
+            authorized: false,
+            stage: "configuration",
+            user_name: None,
+        });
+    }
+    let client = service.client().await?;
+    let authorized = client.is_authorized().await.map_err(|error| error.to_string())?;
+    let user_name = if authorized {
+        client
+            .get_me()
+            .await
+            .ok()
+            .map(|user| user.first_name().unwrap_or("Telegram").to_owned())
+    } else {
+        None
+    };
+    Ok(AuthState {
+        configured: true,
+        authorized,
+        stage: if authorized { "ready" } else { "phone" },
+        user_name,
+    })
+}
+
+#[tauri::command]
+async fn request_login_code(
+    phone: String,
+    service: State<'_, TelegramService>,
+) -> Result<String, String> {
+    let client = service.client().await?;
+    let api_hash = service.api_hash.as_deref().unwrap();
+    let token = client
+        .request_login_code(phone.trim(), api_hash)
+        .await
+        .map_err(|error| error.to_string())?;
+    *service.login_token.lock().expect("login token lock poisoned") = Some(token);
+    Ok("code_requested".to_owned())
+}
+
+#[tauri::command]
+async fn submit_login_code(
+    code: String,
+    service: State<'_, TelegramService>,
+) -> Result<AuthState, String> {
+    let client = service.client().await?;
+    let token = service
+        .login_token
+        .lock()
+        .expect("login token lock poisoned")
+        .take()
+        .ok_or_else(|| "Request a login code first".to_owned())?;
+    match client.sign_in(&token, code.trim()).await {
+        Ok(user) => Ok(AuthState {
+            configured: true,
+            authorized: true,
+            stage: "ready",
+            user_name: Some(user.first_name().unwrap_or("Telegram").to_owned()),
+        }),
+        Err(SignInError::PasswordRequired(token)) => {
+            *service.password_token.lock().expect("password token lock poisoned") = Some(token);
+            Ok(AuthState {
+                configured: true,
+                authorized: false,
+                stage: "password",
+                user_name: None,
+            })
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+async fn submit_password(
+    password: String,
+    service: State<'_, TelegramService>,
+) -> Result<AuthState, String> {
+    let client = service.client().await?;
+    let token = service
+        .password_token
+        .lock()
+        .expect("password token lock poisoned")
+        .take()
+        .ok_or_else(|| "Request a login code first".to_owned())?;
+    let user = client
+        .check_password(token, password)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(AuthState {
+        configured: true,
+        authorized: true,
+        stage: "ready",
+        user_name: Some(user.first_name().unwrap_or("Telegram").to_owned()),
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -210,12 +288,16 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| PathBuf::from(".rust-prototype"));
-            app.manage(MessageService::new(data_dir));
+            let _ = std::fs::create_dir_all(&data_dir);
+            app.manage(TelegramService::new(data_dir.join("telegram.session")));
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            prototype_status,
+            auth_state,
+            request_login_code,
+            submit_login_code,
+            submit_password,
             list_chats,
             list_messages,
             send_message
