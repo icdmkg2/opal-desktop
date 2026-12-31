@@ -190,6 +190,11 @@ bool WindowsIntegration::processEvent(
 		if (_taskbarList) {
 			setupTaskbarButtons(hWnd);
 		}
+		// Explorer can recreate a button without an unread-count change.
+		const auto widget = QWidget::find(reinterpret_cast<WId>(hWnd));
+		if (const auto window = dynamic_cast<MainWindow*>(widget)) {
+			window->updateWindowIcon();
+		}
 	}
 
 	// WHY: no WM_ENDSESSION case on purpose. Quitting from this filter destroys

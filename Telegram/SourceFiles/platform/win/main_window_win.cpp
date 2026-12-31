@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "mainwindow.h"
 #include "main/main_session.h"
+#include "opal/opal_settings.h"
 #include "base/crc32hash.h"
 #include "base/platform/win/base_windows_wrl.h"
 #include "base/platform/base_platform_info.h"
@@ -637,11 +638,17 @@ void MainWindow::updateTaskbarAndIconCounters() {
 		false,
 		supportMode));
 
+	// Keep the previous handles alive until Windows has replaced both.
+	const auto small = NativeIcon(iconSmall, iconSizeSmall);
+	const auto big = NativeIcon(iconBig, iconSizeBig);
+	if (!small && !big) {
+		return;
+	}
+	SendMessage(_hWnd, WM_SETICON, ICON_SMALL, LPARAM(small ? small : big));
+	SendMessage(_hWnd, WM_SETICON, ICON_BIG, LPARAM(big ? big : small));
 	destroyCachedIcons();
-	_iconSmall = NativeIcon(iconSmall, iconSizeSmall);
-	_iconBig = NativeIcon(iconBig, iconSizeBig);
-	SendMessage(_hWnd, WM_SETICON, ICON_SMALL, (LPARAM)_iconSmall);
-	SendMessage(_hWnd, WM_SETICON, ICON_BIG, (LPARAM)(_iconBig ? _iconBig : _iconSmall));
+	_iconSmall = small;
+	_iconBig = big;
 	if (taskbarList) {
 		if (counter > 0) {
 			const auto pixmap = [&](int size) {
@@ -668,6 +675,18 @@ void MainWindow::initHook() {
 	}
 
 	WTSRegisterSessionNotification(_hWnd, NOTIFY_FOR_THIS_SESSION);
+
+	// Qt sets the application icon, but each HWND owns its badged icons.
+	Opal::GetValue(
+		Opal::Number::AppIcon
+	) | rpl::skip(1) | rpl::on_next([=] {
+		_dwmThumbnail.reset();
+		_dwmPreview.reset();
+		if (Core::App().passcodeLocked()) {
+			DwmInvalidateIconicBitmaps(_hWnd);
+		}
+		updateWindowIcon();
+	}, lifetime());
 
 	using namespace base::Platform;
 	auto factory = ComPtr<IUIViewSettingsInterop>();
