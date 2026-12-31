@@ -333,6 +333,9 @@ bool SponsoredMessages::canHaveFor(not_null<HistoryItem*> item) const {
 }
 
 bool SponsoredMessages::isTopBarFor(not_null<History*> history) const {
+	if (Opal::Enabled(Opal::Option::AdBlock)) {
+		return false;
+	}
 	if (peerIsUser(history->peer->id)) {
 		if (const auto user = history->peer->asUser()) {
 			return user->isBot();
@@ -945,6 +948,9 @@ SponsoredReportAction SponsoredMessages::createReportCallback(
 
 SponsoredMessages::State SponsoredMessages::state(
 		not_null<History*> history) const {
+	if (Opal::Enabled(Opal::Option::AdBlock)) {
+		return State::None;
+	}
 	const auto it = _data.find(history);
 	return (it == end(_data)) ? State::None : it->second.state;
 }

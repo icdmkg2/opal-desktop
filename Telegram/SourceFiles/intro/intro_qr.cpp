@@ -478,6 +478,8 @@ void QrWidget::showTokenError(const MTP::Error &error) {
 	_requestId = 0;
 	if (error.type() == u"SESSION_PASSWORD_NEEDED"_q) {
 		sendCheckPasswordRequest();
+	} else if (error.type() == u"AUTH_TOKEN_ALREADY_ACCEPTED"_q) {
+		refreshCode();
 	} else if (base::take(_forceRefresh)) {
 		refreshCode();
 	} else {

@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include <QtGui/QImage>
+
 namespace Ui {
 
 // Opal: corner radius of round userpics, in percent of the size (0..50).

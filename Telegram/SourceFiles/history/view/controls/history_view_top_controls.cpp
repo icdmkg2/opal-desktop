@@ -654,6 +654,9 @@ void TopControls::setupPeerBars() {
 }
 
 bool TopControls::checkSponsoredMessageBarVisibility() const {
+	if (!_history->session().sponsoredMessages().isTopBarFor(_history)) {
+		return false;
+	}
 	const auto reserved = _keyboardReservedHeight
 		? _keyboardReservedHeight()
 		: 0;
