@@ -2234,6 +2234,8 @@ PRIVATE
     opal/opal_admin.h
     opal/opal_media_download.cpp
     opal/opal_media_download.h
+    opal/opal_media_duplicates.cpp
+    opal/opal_media_duplicates.h
     opal/opal_calc.cpp
     opal/opal_calc.h
     opal/opal_confirm_send.cpp

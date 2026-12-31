@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_history.h"
 #include "opal/opal_alerts.h"
 #include "opal/opal_privacy.h"
+#include "opal/opal_media_duplicates.h"
 
 #include "opal/opal_icons.h"
 
@@ -2126,6 +2127,18 @@ void SetupMedia(
 		Opal::Tr(u"Click to cycle the speed voice and round messages, and videos in "
 		"the media viewer, start at. Right-click a sticker to save it as "
 		"PNG; a chat's three-dot menu downloads all its media."_q));
+	AddSection(container, Opal::Tr(u"Cleanup"_q));
+	AddRow(
+		container,
+		Opal::Tr(u"Find duplicate media"_q),
+		st::menuIconStorage
+	)->setClickedCallback([=] {
+		::Opal::FindAndRemoveDuplicateMedia(controller);
+	});
+	AddAbout(
+		container,
+		Opal::Tr(u"Choose a folder. Opal compares media by content and removes "
+		"duplicate copies, keeping the first file it finds."_q));
 }
 
 void SetupHistory(

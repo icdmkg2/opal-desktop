@@ -2614,6 +2614,30 @@ void FillRussian(QHash<QString, QString> &map) {
 		u"Remove from group"_q,
 		u"Убрать из группы"_q);
 	map.insert(
+		u"Cleanup"_q,
+		u"Очистка"_q);
+	map.insert(
+		u"Find duplicate media"_q,
+		u"Найти дубликаты медиа"_q);
+	map.insert(
+		u"Choose a folder. Opal compares media by content and removes duplicate copies, keeping the first file it finds."_q,
+		u"Выберите папку. Opal сравнит медиафайлы по содержимому и удалит дубликаты, сохранив первый найденный файл."_q);
+	map.insert(
+		u"Select a folder to scan for duplicate media"_q,
+		u"Выберите папку для поиска дубликатов медиа"_q);
+	map.insert(
+		u"Scanning for duplicate media…"_q,
+		u"Поиск дубликатов медиа…"_q);
+	map.insert(
+		u"Found %1 duplicate media files (%2). Delete them?"_q,
+		u"Найдено дубликатов медиафайлов: %1 (%2). Удалить их?"_q);
+	map.insert(
+		u"Removed %1 duplicate media files and freed %2."_q,
+		u"Удалено дубликатов медиафайлов: %1. Освобождено: %2."_q);
+	map.insert(
+		u"No duplicate media found."_q,
+		u"Дубликаты медиа не найдены."_q);
+	map.insert(
 		u"Ungroup tabs"_q,
 		u"Разгруппировать"_q);
 	map.insert(
