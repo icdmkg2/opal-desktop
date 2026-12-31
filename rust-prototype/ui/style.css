@@ -2,6 +2,7 @@
 @source "./components";
 @source "./*.jsx";
 @import "tw-animate-css";
+@import "./extras.css";
 @custom-variant dark (&:is(.dark *));
 @theme inline {
   --color-primary: var(--brand);

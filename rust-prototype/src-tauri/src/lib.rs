@@ -1,10 +1,14 @@
+mod accounts;
 mod actions;
+mod calls;
 mod files;
 mod live;
 mod preferences;
+mod stories;
 
 use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
+use accounts::Account;
 use grammers_client::{
     Client, SignInError,
     client::{LoginToken, PasswordToken},
@@ -16,9 +20,10 @@ use grammers_client::{
 use grammers_mtsender::SenderPool;
 use grammers_session::{storages::SqliteSession, types::PeerRef};
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::Manager;
 
 struct TelegramService {
+    calls: Mutex<Option<tokio::sync::mpsc::UnboundedSender<calls::Event>>>,
     api_id: Option<i32>,
     api_hash: Option<String>,
     session_path: PathBuf,
@@ -34,6 +39,7 @@ struct TelegramService {
 impl TelegramService {
     fn new(session_path: PathBuf) -> Self {
         Self {
+            calls: Mutex::new(None),
             api_id: std::env::var("TG_ID")
                 .ok()
                 .and_then(|value| value.parse().ok()),
@@ -116,6 +122,9 @@ struct RemoteMessage {
 }
 
 fn body(message: &Message) -> String {
+    if let Some(label) = calls::description(message) {
+        return label;
+    }
     if message.fmt_entities().is_some_and(|entities| {
         entities
             .iter()
@@ -180,10 +189,7 @@ impl TelegramService {
 }
 
 #[tauri::command]
-async fn list_chats(
-    limit: usize,
-    service: State<'_, TelegramService>,
-) -> Result<Vec<RemoteChat>, String> {
+async fn list_chats(limit: usize, service: Account) -> Result<Vec<RemoteChat>, String> {
     let client = service.client().await?;
     let mut dialogs = client.iter_dialogs();
     let mut chats = Vec::new();
@@ -259,7 +265,7 @@ async fn list_chats(
 async fn list_messages(
     chat_id: String,
     before: Option<i32>,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<Vec<RemoteMessage>, String> {
     let client = service.client().await?;
     let mut messages = client
@@ -282,7 +288,7 @@ async fn send_message(
     attachment: Option<String>,
     as_photo: bool,
     silent: bool,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<RemoteMessage, String> {
     if text.trim().is_empty() && attachment.is_none() {
         return Err("Enter a message.".into());
@@ -318,7 +324,7 @@ async fn send_message(
 }
 
 #[tauri::command]
-async fn auth_state(service: State<'_, TelegramService>) -> Result<AuthState, String> {
+async fn auth_state(service: Account) -> Result<AuthState, String> {
     if !service.configured() {
         return Ok(AuthState {
             configured: false,
@@ -350,10 +356,7 @@ async fn auth_state(service: State<'_, TelegramService>) -> Result<AuthState, St
 }
 
 #[tauri::command]
-async fn request_login_code(
-    phone: String,
-    service: State<'_, TelegramService>,
-) -> Result<String, String> {
+async fn request_login_code(phone: String, service: Account) -> Result<String, String> {
     let client = service.client().await?;
     let api_hash = service.api_hash.as_deref().unwrap();
     let token = client
@@ -368,10 +371,7 @@ async fn request_login_code(
 }
 
 #[tauri::command]
-async fn submit_login_code(
-    code: String,
-    service: State<'_, TelegramService>,
-) -> Result<AuthState, String> {
+async fn submit_login_code(code: String, service: Account) -> Result<AuthState, String> {
     let client = service.client().await?;
     let token = service
         .login_token
@@ -406,10 +406,7 @@ async fn submit_login_code(
 }
 
 #[tauri::command]
-async fn submit_password(
-    password: String,
-    service: State<'_, TelegramService>,
-) -> Result<AuthState, String> {
+async fn submit_password(password: String, service: Account) -> Result<AuthState, String> {
     let client = service.client().await?;
     let token = service
         .password_token
@@ -439,11 +436,25 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            app.manage(TelegramService::new(data_dir.join("telegram.session")));
+            app.manage(accounts::Accounts::default());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                accounts::release(window);
+            }
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            calls::call_control,
+            calls::call_history,
+            accounts::open_account,
+            files::send_voice,
+            stories::stories,
+            stories::story_preview,
+            stories::story_media,
+            stories::story_action,
+            stories::post_story,
             auth_state,
             request_login_code,
             submit_login_code,

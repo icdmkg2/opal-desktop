@@ -24,6 +24,10 @@ The first launch asks for your phone number, Telegram code and, if enabled, two-
 - Choose a file with the paperclip. JPEG and PNG files can be sent as photos or as documents. Click images to enlarge them. Inline playback depends on WebView codecs. Use Save as for larger files. The inline limit is 32 MiB. Self-destructing media is excluded.
 - Telegram events update the active conversation and chat list. Opal also reconciles recent history when the window becomes visible and every 90 seconds while visible. Drafts and attachment selections last until the app reloads.
 - Settings include appearance, alerts, media, profile, devices and privacy. Profile and audience changes affect your Telegram account. Custom privacy exceptions are read-only. Read and typing controls govern activity from this client only.
+- Voice calls use the native NTgCalls WebRTC engine. The call controls include ringing, answering, mute, hang-up, signaling and recent call history. Calls require a private user chat and a working microphone and speaker.
+- Voice messages use the browser microphone and Ogg Opus encoding. You can preview, pause, discard and send a recording. The Rust service validates the Opus container before uploading it as a Telegram voice message.
+- Stories can be browsed with timed photo and video playback, viewed-state updates, reactions, deletion for your own stories, and new 24-hour photo or MP4 stories for contacts, close friends or everyone.
+- Accounts opens up to five separate Tauri windows. Each window has its own Telegram SQLite session, update stream, drafts and local preferences. Account 2 and later ask for a separate sign-in.
 
 ## Development
 
@@ -37,4 +41,4 @@ python ../.agents/skills/process-inbox/scripts/workspace.py build-wait
 cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 ```
 
-This client is under development. Calls, stories, voice recording, multi-account switching, full moderation tools, custom privacy exceptions and other advanced Telegram Desktop features remain incomplete.
+This client remains under development. Group video calls, group moderation tools, secret chats, inline bots, payments, polls, games, stickers, contacts import, custom privacy exceptions and several advanced Telegram Desktop features remain incomplete. Native calls are implemented for one-to-one voice calls. WebView codec support controls which uploaded video and audio formats can play inline.

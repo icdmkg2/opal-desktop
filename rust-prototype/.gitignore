@@ -12,6 +12,7 @@ dist
 dist-ssr
 /src/index.html
 /src/assets/app.js
+/src/assets/encoderWorker.min.js
 /src/assets/index.css
 /src/assets/opal.png
 *.local

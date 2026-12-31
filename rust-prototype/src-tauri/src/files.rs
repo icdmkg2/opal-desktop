@@ -1,4 +1,4 @@
-use super::{ChatPhoto, Media, Message, Serialize, State, TelegramService, tl};
+use super::{Account, ChatPhoto, Media, Message, Serialize, tl};
 use rfd::AsyncFileDialog;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::ipc::Response;
@@ -67,10 +67,7 @@ async fn bytes(
 }
 
 #[tauri::command]
-pub async fn get_avatar(
-    key: String,
-    service: State<'_, TelegramService>,
-) -> Result<Response, String> {
+pub async fn get_avatar(key: String, service: Account) -> Result<Response, String> {
     let photo: ChatPhoto = service
         .photos
         .lock()
@@ -86,7 +83,7 @@ pub async fn get_media(
     chat_id: String,
     id: i32,
     save: bool,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<Response, String> {
     let client = service.client().await?;
     let message = client
@@ -129,7 +126,7 @@ pub struct Selection {
 }
 
 #[tauri::command]
-pub async fn choose_file(service: State<'_, TelegramService>) -> Result<Option<Selection>, String> {
+pub async fn choose_file(service: Account) -> Result<Option<Selection>, String> {
     static NEXT: AtomicUsize = AtomicUsize::new(1);
     let Some(file) = AsyncFileDialog::new().pick_file().await else {
         return Ok(None);
@@ -152,6 +149,55 @@ pub async fn choose_file(service: State<'_, TelegramService>) -> Result<Option<S
 }
 
 #[tauri::command]
-pub fn forget_file(key: String, service: State<'_, TelegramService>) {
+pub fn forget_file(key: String, service: Account) {
     service.pending.lock().unwrap().remove(&key);
+}
+
+#[tauri::command]
+pub async fn send_voice(
+    request: tauri::ipc::Request<'_>,
+    service: Account,
+) -> Result<super::RemoteMessage, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("Missing recording.".into());
+    };
+    if !data.starts_with(b"OggS")
+        || data.len() > 16 * 1024 * 1024
+        || data.get(28..36) != Some(b"OpusHead")
+    {
+        return Err("Expected an Ogg Opus voice message up to 16 MB.".into());
+    }
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+    };
+    let peer = service.peer(header("x-chat"))?;
+    let duration = header("x-duration")
+        .parse::<u64>()
+        .unwrap_or(1)
+        .clamp(1, 3600);
+    let reply = header("x-reply").parse::<i32>().ok();
+    let silent = header("x-silent") == "true";
+    let client = service.client().await?;
+    let mut stream = data.as_slice();
+    let file = client
+        .upload_stream(&mut stream, data.len(), "voice.ogg".into())
+        .await
+        .map_err(|e| e.to_string())?;
+    let audio = grammers_client::media::InputAudio::new(file)
+        .voice(true)
+        .mime_type("audio/ogg")
+        .duration(std::time::Duration::from_secs(duration));
+    let input = grammers_client::message::InputMessage::new()
+        .reply_to(reply)
+        .silent(silent)
+        .media(audio);
+    client
+        .send_message(peer, input)
+        .await
+        .map(Into::into)
+        .map_err(|e| e.to_string())
 }

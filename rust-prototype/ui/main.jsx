@@ -14,7 +14,7 @@ import {
   Plus,
   Moon,
   Sun,
-  Users,
+  Users, CircleDashed, UserRoundPlus, Phone,
 } from "lucide-react"
 import { Button } from "./components/button"
 import { Tabs, TabsList, TabsTrigger } from "./components/tabs"
@@ -31,6 +31,9 @@ import {
   invoke,
   listen,
 } from "./common"
+import { Calls, CallHistory } from "./calls"
+import { Stories } from "./stories"
+import { Accounts, slot, preferenceKey } from "./accounts"
 import { Settings, defaults } from "./settings"
 import { Conversation } from "./conversation"
 import { updateDialogs } from "./state"
@@ -69,8 +72,9 @@ function App() {
   const [account, rename] = useState("")
   const [prefs, setPrefs] = useState(() => ({
     ...defaults,
-    ...JSON.parse(localStorage.getItem("opal-settings") || "{}"),
+    ...JSON.parse(localStorage.getItem(preferenceKey) || "{}"),
   }))
+  useEffect(()=>{if(account)localStorage.setItem("opal-name-"+slot,account)},[account])
   const [dark, setDark] = useState(system.matches)
   useEffect(() => {
     const update = () => setDark(system.matches)
@@ -78,7 +82,7 @@ function App() {
     return () => system.removeEventListener("change", update)
   }, [])
   useEffect(() => {
-    localStorage.setItem("opal-settings", JSON.stringify(prefs))
+    localStorage.setItem(preferenceKey, JSON.stringify(prefs))
     const html = document.documentElement
     html.classList.toggle("dark", prefs.theme === "system" ? dark : prefs.theme === "dark")
     html.dataset.accent = prefs.accent
@@ -98,6 +102,8 @@ function Inbox({ account, rename, prefs, setPrefs }) {
   const [folder, setFolder] = useState("Chats")
   const [tab, setTab] = useState("All")
   const [query, search] = useState("")
+  const [call,setCall]=useState(null)
+  const dial=chat=>{if(!call){setModal("");setCall({stage:"confirm",user:chat.id,title:chat.title})}}
   const [modal, setModal] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
@@ -269,7 +275,10 @@ function Inbox({ account, rename, prefs, setPrefs }) {
             <Symbol />
           </Icon>
         ))}
+        <Icon title="Calls" disabled={!!call} onClick={()=>setModal("calls")}><Phone/></Icon>
+        <Icon title="Stories" onClick={()=>setModal("stories")}><CircleDashed/></Icon>
         <div className="grow" />
+        <Icon title="Accounts" onClick={()=>setModal("accounts")}><UserRoundPlus/></Icon>
         <Icon
           title="Toggle theme"
           onClick={() => setPrefs({ ...prefs, theme: themeDark ? "light" : "dark" })}
@@ -383,13 +392,18 @@ function Inbox({ account, rename, prefs, setPrefs }) {
           back={() => select(null)}
           {...{ chats, feed, prefs, refresh, setChats }}
           drafts={drafts.current}
-          blocked={!!modal}
+          dial={call?null:dial}
+          blocked={!!modal||!!call}
         />
       ) : (
         <div className="welcome">
           <span className="glass">Choose a conversation</span>
         </div>
       )}
+      <Calls {...{chats,call,setCall,close}}/>
+      {modal==="calls" && <CallHistory {...{chats,close,dial}}/>}
+      {modal==="accounts" && <Accounts close={close}/>}
+      {modal==="stories" && <Stories chats={chats} close={close}/>}
       {modal === "settings" && <Settings {...{ prefs, setPrefs, close, rename }} />}
       {modal === "new" && <NewChat {...{ close, open }} />}
       {alert && (

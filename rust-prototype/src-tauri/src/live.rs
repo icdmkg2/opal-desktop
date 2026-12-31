@@ -1,12 +1,12 @@
-use super::{RemoteMessage, State, TelegramService, tl};
+use super::{Account, RemoteMessage, tl};
 use grammers_client::update::Update;
 use grammers_mtsender::UpdatesConfiguration;
 use grammers_session::types::{PeerId, PeerKind};
 use serde_json::json;
-use tauri::{AppHandle, Emitter};
+use tauri::{Emitter, Manager};
 
 #[tauri::command]
-pub async fn subscribe(app: AppHandle, service: State<'_, TelegramService>) -> Result<(), String> {
+pub async fn subscribe(window: tauri::Window, service: Account) -> Result<(), String> {
     let client = service.client().await?;
     let Some(rx) = service.updates.lock().unwrap().take() else {
         return Ok(());
@@ -15,13 +15,15 @@ pub async fn subscribe(app: AppHandle, service: State<'_, TelegramService>) -> R
         .stream_updates(rx, UpdatesConfiguration { catch_up: false })
         .await
         .map_err(|e| e.to_string())?;
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
     tauri::async_runtime::spawn(async move {
         loop {
             let update = match stream.next().await {
                 Ok(u) => u,
                 Err(grammers_mtsender::InvocationError::Dropped(_)) => break,
                 Err(_) => {
-                    let _ = app.emit("telegram", json!({"type":"retry"}));
+                    let _ = app.emit_to(label.as_str(), "telegram", json!({"type":"retry"}));
                     tokio::time::sleep(std::time::Duration::from_secs(4)).await;
                     continue;
                 }
@@ -62,6 +64,30 @@ pub async fn subscribe(app: AppHandle, service: State<'_, TelegramService>) -> R
                     U::ChannelUserTyping(t) => {
                         json!({"type":"typing","chat":PeerId::channel_unchecked(t.channel_id).to_string(),"active":!matches!(t.action,tl::enums::SendMessageAction::SendMessageCancelAction)})
                     }
+                    U::PhoneCall(r) => {
+                        let _ = super::calls::dispatch(
+                            &service,
+                            &client,
+                            &app,
+                            &label,
+                            super::calls::Event::Update(Box::new(r.phone_call)),
+                        );
+                        continue;
+                    }
+                    U::PhoneCallSignalingData(r) => {
+                        let _ = super::calls::dispatch(
+                            &service,
+                            &client,
+                            &app,
+                            &label,
+                            super::calls::Event::Signal(r.phone_call_id, r.data),
+                        );
+                        continue;
+                    }
+                    U::Story(_) | U::ReadStories(_) => {
+                        let _ = app.emit_to(label.as_str(), "stories-changed", ());
+                        continue;
+                    }
                     U::DialogPinned(_)
                     | U::PinnedDialogs(_)
                     | U::NotifySettings(_)
@@ -70,18 +96,14 @@ pub async fn subscribe(app: AppHandle, service: State<'_, TelegramService>) -> R
                 },
                 _ => continue,
             };
-            let _ = app.emit("telegram", event);
+            let _ = app.emit_to(label.as_str(), "telegram", event);
         }
     });
     Ok(())
 }
 
 #[tauri::command]
-pub async fn mark_read(
-    chat_id: String,
-    max_id: i32,
-    service: State<'_, TelegramService>,
-) -> Result<(), String> {
+pub async fn mark_read(chat_id: String, max_id: i32, service: Account) -> Result<(), String> {
     if max_id <= 0 {
         return Err("Invalid message".into());
     }

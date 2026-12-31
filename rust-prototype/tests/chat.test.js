@@ -32,7 +32,7 @@ test("live changes deduplicate pages and scope deletions", () => {
 test("desktop and mobile chat flows", async (t) => {
   const server = await preview({ preview: { host: "127.0.0.1", port: 0 } })
   t.after(() => server.httpServer.close())
-  const browser = await chromium.launch({ channel: process.env.OPAL_TEST_BROWSER || "chrome" })
+  const browser = await chromium.launch({ channel: process.env.OPAL_TEST_BROWSER || "chrome", args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"] })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1120, height: 740 } })
   page.setDefaultTimeout(5000)
@@ -98,19 +98,38 @@ test("desktop and mobile chat flows", async (t) => {
     window.__TAURI__ = {
       event: {
         listen: async (name, handler) => {
-          window.emit = (payload) => handler({ payload })
+          if(name==="telegram")window.emit=payload=>handler({payload})
+          if(name==="call")window.callEvent=payload=>handler({payload})
           return () => {}
         },
       },
       core: {
         invoke: async (cmd, args) => {
           window.calls.push({ cmd, args })
+          if(cmd==="open_account"||cmd==="story_action"||cmd==="post_story")return
+          if(cmd==="story_preview")return (await fetch("/assets/opal.png")).arrayBuffer()
+          if(cmd==="stories")return {rows:[{id:"1",title:"Maya Chen",ids:[12],read:0}]}
+          if(cmd==="story_media"){
+            const photo=await (await fetch("/assets/opal.png")).arrayBuffer()
+            return new Blob([JSON.stringify({mime:"image/jpeg",caption:"At the lake"})+"\n",photo]).arrayBuffer()
+          }
+          if(cmd==="send_voice"){
+            window.voiceHeader=new TextDecoder().decode(args.slice(0,36))
+            return msg(8,"Voice message",true)
+          }
+          if(cmd==="call_control"){
+            if(args.action==="mute")window.callEvent({muted:true})
+            else window.callEvent({stage:args.action==="hangup"?"ended":"connected"})
+            return
+          }
+          if(cmd==="call_history")return []
           if (cmd === "auth_state") return { authorized: true, user_name: "Avery" }
           if (cmd === "list_chats") return rows
           if (cmd === "list_messages") return data
           if (cmd === "privacy") return "Custom"
           if (cmd === "devices") return []
           if (cmd === "contacts") return rows.slice(0, 2)
+          if (cmd === "choose_file" && document.querySelector(".preview, [role=dialog]")) return {key:"story",name:"image.png",size:123}
           if (cmd === "choose_file") return { key: "file", name: "notes.txt", size: 123 }
           if (cmd === "get_media")
             return (
@@ -182,6 +201,47 @@ test("desktop and mobile chat flows", async (t) => {
   await page.getByPlaceholder("Search this conversation").fill("lake")
   await page.waitForFunction(() => document.querySelectorAll("article").length === 1)
   await button("Close search").click()
+  await button("Accounts").click()
+  await page.getByText("Add account").click()
+  assert.equal(await page.evaluate(()=>window.calls.find(c=>c.cmd==="open_account").args.slot),"account-2")
+  await button("Stories").click()
+  assert.equal(await count("story_action"),0)
+  await page.locator('[role=dialog] .chat').click()
+  await page.getByText("At the lake").waitFor()
+  await page.waitForFunction(()=>window.calls.some(c=>c.cmd==="story_action"&&c.args.action==="seen"))
+  await button("Like story").click()
+  await button("Remove reaction").waitFor()
+  await page.keyboard.press("Escape")
+  await page.waitForTimeout(250)
+  await page.keyboard.press("Escape")
+  await button("Stories").click()
+  await button("New story").click()
+  await button("Choose photo or video").click()
+  await page.getByAltText("Story preview").waitFor()
+  assert.equal(await count("post_story"),0)
+  await button("Post for 24 hours").click()
+  assert.equal(await page.evaluate(()=>window.calls.find(c=>c.cmd==="post_story").args.audience),"Contacts")
+  await page.keyboard.press("Escape")
+  await button("Voice call").click()
+  assert.equal(await count("call_control"),0)
+  await button("Start call").click()
+  await button("Mute microphone").click()
+  await button("Unmute microphone").waitFor()
+  await button("Hang up").click()
+  await page.evaluate(()=>window.callEvent({stage:"incoming",user:"1"}))
+  await button("Decline").click()
+  await button("Record voice message").click()
+  await button("Start recording").click()
+  await button("Stop").waitFor()
+  await page.waitForTimeout(1200)
+  await button("Pause").click()
+  await button("Resume").click()
+  await button("Stop").click()
+  await page.locator("audio").waitFor()
+  assert.equal(await count("send_voice"),0)
+  await button("Send voice message").click()
+  assert.equal(await page.evaluate(()=>window.voiceHeader.slice(0,4)),"OggS")
+  assert.equal(await page.evaluate(()=>window.voiceHeader.includes("OpusHead")),true)
   await button("Settings").click()
   await page.getByRole("switch", { name: "Compact chats" }).click()
   await page.waitForTimeout(300)

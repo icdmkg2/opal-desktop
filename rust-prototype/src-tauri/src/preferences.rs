@@ -1,4 +1,4 @@
-use super::{State, TelegramService, tl};
+use super::{Account, tl};
 use grammers_client::{Client, peer::User};
 use serde_json::{Value, json};
 use tl::enums::{InputPrivacyKey as Key, InputPrivacyRule as Input, PrivacyRule as Rule};
@@ -39,10 +39,7 @@ async fn read(client: &Client, name: &str) -> Result<&'static str, String> {
 }
 
 #[tauri::command]
-pub async fn privacy(
-    name: String,
-    service: State<'_, TelegramService>,
-) -> Result<&'static str, String> {
+pub async fn privacy(name: String, service: Account) -> Result<&'static str, String> {
     read(&service.client().await?, &name).await
 }
 
@@ -51,7 +48,7 @@ pub async fn set_privacy(
     name: String,
     previous: String,
     value: String,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<&'static str, String> {
     let client = service.client().await?;
     if previous == "Custom" || read(&client, &name).await? != previous {
@@ -74,10 +71,7 @@ pub async fn set_privacy(
 }
 
 #[tauri::command]
-pub async fn contacts(
-    saved: bool,
-    service: State<'_, TelegramService>,
-) -> Result<Vec<Value>, String> {
+pub async fn contacts(saved: bool, service: Account) -> Result<Vec<Value>, String> {
     let client = service.client().await?;
     let users = if saved {
         vec![client.get_me().await.map_err(|e| e.to_string())?]
@@ -120,7 +114,7 @@ pub async fn contacts(
 }
 
 #[tauri::command]
-pub async fn typing(chat_id: String, service: State<'_, TelegramService>) -> Result<(), String> {
+pub async fn typing(chat_id: String, service: Account) -> Result<(), String> {
     service
         .client()
         .await?

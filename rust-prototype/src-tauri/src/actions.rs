@@ -1,4 +1,4 @@
-use super::{Message, Peer, RemoteMessage, Serialize, State, TelegramService, tl};
+use super::{Account, Message, Peer, RemoteMessage, Serialize, tl};
 use serde_json::{Value, json};
 
 pub fn entities(message: &Message) -> Vec<Value> {
@@ -58,7 +58,7 @@ pub fn reactions(message: &Message) -> Vec<Reaction> {
 pub async fn search(
     chat_id: String,
     query: String,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<Vec<RemoteMessage>, String> {
     let client = service.client().await?;
     let mut iter = client
@@ -79,7 +79,7 @@ pub async fn update_message(
     id: i32,
     action: String,
     value: String,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<(), String> {
     let client = service.client().await?;
     let peer = service.peer(&chat_id)?;
@@ -130,7 +130,7 @@ pub async fn change_chat(
     chat_id: String,
     action: String,
     enabled: bool,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<(), String> {
     let client = service.client().await?;
     let peer = service.peer(&chat_id)?;
@@ -182,7 +182,7 @@ pub async fn change_chat(
 }
 
 #[tauri::command]
-pub async fn profile(service: State<'_, TelegramService>) -> Result<Value, String> {
+pub async fn profile(service: Account) -> Result<Value, String> {
     let client = service.client().await?;
     let me = client.get_me().await.map_err(|e| e.to_string())?;
     let tl::enums::users::UserFull::Full(full) = client
@@ -202,7 +202,7 @@ pub async fn edit_profile(
     first: String,
     last: String,
     about: String,
-    service: State<'_, TelegramService>,
+    service: Account,
 ) -> Result<(), String> {
     if first.trim().is_empty() {
         return Err("First name is required.".into());
@@ -221,7 +221,7 @@ pub async fn edit_profile(
 }
 
 #[tauri::command]
-pub async fn devices(service: State<'_, TelegramService>) -> Result<Vec<Value>, String> {
+pub async fn devices(service: Account) -> Result<Vec<Value>, String> {
     let tl::enums::account::Authorizations::Authorizations(list) = service
         .client()
         .await?
@@ -234,21 +234,15 @@ pub async fn devices(service: State<'_, TelegramService>) -> Result<Vec<Value>, 
 }
 
 #[tauri::command]
-pub async fn sign_out(
-    app: tauri::AppHandle,
-    service: State<'_, TelegramService>,
-) -> Result<(), String> {
+pub async fn sign_out(window: tauri::Window, service: Account) -> Result<(), String> {
     let client = service.client().await?;
     client.sign_out().await.map_err(|e| e.to_string())?;
-    client.disconnect();
-    app.restart()
+    super::accounts::release(&window);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn find_user(
-    username: String,
-    service: State<'_, TelegramService>,
-) -> Result<Value, String> {
+pub async fn find_user(username: String, service: Account) -> Result<Value, String> {
     let client = service.client().await?;
     let name = username.trim().trim_start_matches('@');
     let peer = client

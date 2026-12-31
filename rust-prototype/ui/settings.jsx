@@ -1,3 +1,4 @@
+import { slot } from "./accounts"
 import { useState, useEffect } from "react"
 import {
   Monitor,
@@ -93,7 +94,7 @@ function Profile({ rename, close }) {
       )}
       {confirm ? (
         <div className="confirm">
-          Sign out of Telegram on this device? Opal will restart.
+          Sign out of Telegram on this device? This window will return to sign-in.
           <Button variant="outline" onClick={() => setConfirm(false)}>
             Cancel
           </Button>
@@ -104,6 +105,8 @@ function Profile({ rename, close }) {
               setBusy(true)
               try {
                 await invoke("sign_out")
+                localStorage.removeItem("opal-name-"+slot)
+                location.reload()
               } catch (e) {
                 setError(String(e))
                 setBusy(false)

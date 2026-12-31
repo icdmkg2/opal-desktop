@@ -31,6 +31,8 @@ import {
 } from "./components/dropdown-menu"
 import { Avatar, Modal, Icon, ErrorNote, invoke, day, today, clock, preview, bytes } from "./common"
 import { MessageText } from "./text"
+import { Voice } from "./voice"
+import { Mic,Phone } from "lucide-react"
 import { Media } from "./media"
 import { applyUpdate, mergeMessages, receipt, updateDialogs } from "./state"
 
@@ -181,6 +183,7 @@ export function Conversation({
   setChats,
   drafts,
   blocked,
+  dial,
 }) {
   const chatId = chat.id
   const [items, setItems] = useState([])
@@ -449,6 +452,7 @@ export function Conversation({
           <strong>{chat.title}</strong>
           <small>{typing ? "typing…" : chat.subtitle}</small>
         </div>
+        {chat.kind==="Private chat" && <Icon title="Voice call" disabled={!dial} onClick={()=>dial(chat)}><Phone/></Icon>}
         <Icon title="Search messages" onClick={() => search(query === null ? "" : null)}>
           <Search />
         </Icon>
@@ -673,6 +677,7 @@ export function Conversation({
                 {silent ? <BellOff /> : <Bell />}
               </Icon>
             )}
+            {!file && !editing && !text.trim() && <Icon title="Record voice message" disabled={sending} onClick={()=>show({action:"voice"})}><Mic/></Icon>}
             <Button
               type="submit"
               className="send"
@@ -685,6 +690,9 @@ export function Conversation({
           </div>
         </form>
       )}
+      {dialog?.action==="voice" && <Voice {...{chat,reply,silent,close}} sent={message=>{
+        change({reply:null,silent:false});stick.current=true;feed.current?.({type:"message",chat:chatId,message});refresh();close()
+      }}/>}
       {dialog?.action === "delete" && (
         <Modal title="Delete for everyone?" close={close}>
           <p>Telegram will remove this message for everyone. This can’t be undone.</p>
