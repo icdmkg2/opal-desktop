@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_response.h"
+#include "opal/opal_settings.h"
 #include "ui/boxes/confirm_box.h"
 
 namespace Api {
@@ -562,6 +563,11 @@ mtpRequestId EditTextMessage(
 		return 0;
 	}
 	const auto media = item->media();
+	if ((!media || media->webpage())
+		&& !webpage.manual
+		&& Opal::Enabled(Opal::Option::NoLinkPreviews)) {
+		webpage.removed = true;
+	}
 	const auto spoilerChanged = media
 		&& HistoryView::MediaEditManager::CanBeSpoilered(item)
 		&& (spoilered != media->hasSpoiler());
