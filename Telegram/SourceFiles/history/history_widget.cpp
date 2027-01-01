@@ -9912,15 +9912,16 @@ void HistoryWidget::sendInlineResult(InlineBots::ResultSelected result) {
 		return;
 	}
 
-	const auto withPaymentApproved = [=](int approved) {
+	auto action = prepareSendAction(result.options);
+	action.generateLocal = true;
+	const auto withPaymentApproved = crl::guard(this, [=](int approved) {
+		if (_history != action.history) {
+			return;
+		}
 		auto copy = result;
 		copy.options.starsApproved = approved;
 		sendInlineResult(copy);
-	};
-
-	auto action = prepareSendAction(result.options);
-	action.generateLocal = true;
-
+	});
 	const auto checked = checkSendPayment(
 		1,
 		action.options,
@@ -9929,22 +9930,28 @@ void HistoryWidget::sendInlineResult(InlineBots::ResultSelected result) {
 		return;
 	}
 
-	controller()->sendingAnimation().appendSending(
-		result.messageSendingFrom);
-	session().api().sendInlineResult(
-		result.bot,
-		result.result.get(),
-		action,
-		result.messageSendingFrom.localId);
+	const auto send = crl::guard(this, [=] {
+		if (_history != action.history) {
+			return;
+		}
+		controller()->sendingAnimation().appendSending(
+			result.messageSendingFrom);
+		session().api().sendInlineResult(
+			result.bot,
+			result.result.get(),
+			action,
+			result.messageSendingFrom.localId);
 
-	clearFieldText();
-	saveDraftWithTextNow();
+		clearFieldText();
+		saveDraftWithTextNow();
 
-	session().recentInlineBots().bump(result.bot);
+		session().recentInlineBots().bump(result.bot);
 
-	hideSelectorControlsAnimated();
+		hideSelectorControlsAnimated();
 
-	setInnerFocus();
+		setInnerFocus();
+	});
+	::Opal::ConfirmInlineSend(controller()->uiShow(), *result.result, send);
 }
 
 void HistoryWidget::updatePinnedViewer() {

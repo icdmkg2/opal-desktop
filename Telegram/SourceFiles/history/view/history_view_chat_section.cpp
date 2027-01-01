@@ -3527,11 +3527,14 @@ void ChatWidget::sendInlineResult(
 	}
 	auto action = prepareSendAction(options);
 	action.generateLocal = true;
-	const auto withPaymentApproved = [=](int approved) {
+	const auto withPaymentApproved = crl::guard(this, [=](int approved) {
+		if (_history != action.history) {
+			return;
+		}
 		auto copy = options;
 		copy.starsApproved = approved;
 		sendInlineResult(result, bot, copy, localMessageId);
-	};
+	});
 	const auto checked = checkSendPayment(
 		1,
 		action.options,
@@ -3540,19 +3543,22 @@ void ChatWidget::sendInlineResult(
 		return;
 	}
 
-	session().api().sendInlineResult(
-		bot,
-		result.get(),
-		action,
-		localMessageId);
+	const auto send = crl::guard(this, [=] {
+		if (_history != action.history) {
+			return;
+		}
+		session().api().sendInlineResult(
+			bot,
+			result.get(),
+			action,
+			localMessageId);
 
-	_composeControls->clear();
-	//_saveDraftText = true;
-	//_saveDraftStart = crl::now();
-	//onDraftSave();
+		_composeControls->clear();
 
-	bot->session().recentInlineBots().bump(bot);
-	finishSending(options);
+		bot->session().recentInlineBots().bump(bot);
+		finishSending(options);
+	});
+	::Opal::ConfirmInlineSend(controller()->uiShow(), *result, send);
 }
 
 SendMenu::Details ChatWidget::sendMenuDetails() const {

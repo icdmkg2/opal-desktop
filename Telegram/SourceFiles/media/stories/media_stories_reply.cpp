@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/stories/media_stories_reply.h"
+#include "opal/opal_confirm_send.h"
 
 #include "api/api_common.h"
 #include "api/api_sending.h"
@@ -470,11 +471,15 @@ void ReplyArea::sendInlineResult(
 	auto action = prepareSendAction(options);
 	action.generateLocal = true;
 
-	const auto withPaymentApproved = [=](int approved) {
+	const auto withPaymentApproved = crl::guard(this, [=](int approved) {
+		if (_data.peer != action.history->peer
+			|| _data.id != action.replyTo.storyId.story) {
+			return;
+		}
 		auto copy = options;
 		copy.starsApproved = approved;
 		sendInlineResult(result, bot, copy, localMessageId);
-	};
+	});
 	const auto checked = checkSendPayment(
 		1,
 		action.options,
@@ -483,15 +488,22 @@ void ReplyArea::sendInlineResult(
 		return;
 	}
 
-	session().api().sendInlineResult(
-		bot,
-		result.get(),
-		action,
-		localMessageId);
+	const auto send = crl::guard(this, [=] {
+		if (_data.peer != action.history->peer
+			|| _data.id != action.replyTo.storyId.story) {
+			return;
+		}
+		session().api().sendInlineResult(
+			bot,
+			result.get(),
+			action,
+			localMessageId);
 
-	bot->session().recentInlineBots().bump(bot);
-	finishSending();
-	_controls->clear();
+		bot->session().recentInlineBots().bump(bot);
+		finishSending();
+		_controls->clear();
+	});
+	::Opal::ConfirmInlineSend(_controller->uiShow(), *result, send);
 }
 
 void ReplyArea::finishSending(bool skipToast) {

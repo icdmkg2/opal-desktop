@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/business/settings_shortcut_messages.h"
+#include "opal/opal_confirm_send.h"
 
 #include "api/api_editing.h"
 #include "api/api_sending.h"
@@ -1559,19 +1560,19 @@ void ShortcutMessages::sendInlineResult(
 	}
 	auto action = prepareSendAction(options);
 	action.generateLocal = true;
-	_session->api().sendInlineResult(
-		bot,
-		result.get(),
-		action,
-		localMessageId);
+	const auto send = crl::guard(this, [=] {
+		_session->api().sendInlineResult(
+			bot,
+			result.get(),
+			action,
+			localMessageId);
 
-	_composeControls->clear();
-	//_saveDraftText = true;
-	//_saveDraftStart = crl::now();
-	//onDraftSave();
+		_composeControls->clear();
 
-	bot->session().recentInlineBots().bump(bot);
-	finishSending();
+		bot->session().recentInlineBots().bump(bot);
+		finishSending();
+	});
+	::Opal::ConfirmInlineSend(_controller->uiShow(), *result, send);
 }
 
 void ShortcutMessages::showAtPosition(

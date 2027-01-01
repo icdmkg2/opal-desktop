@@ -9,6 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 class DocumentData;
 
+namespace InlineBots {
+class Result;
+} // namespace InlineBots
+
 namespace Ui {
 class Show;
 } // namespace Ui
@@ -23,6 +27,11 @@ enum class SendKind {
 };
 
 [[nodiscard]] SendKind SendKindOf(not_null<DocumentData*> document);
+
+void ConfirmInlineSend(
+	std::shared_ptr<Ui::Show> show,
+	const InlineBots::Result &result,
+	Fn<void()> send);
 
 // True when the message can be sent right away. Otherwise asks first and
 // calls `send` if the user agrees; `send` may call ConfirmSend again, that

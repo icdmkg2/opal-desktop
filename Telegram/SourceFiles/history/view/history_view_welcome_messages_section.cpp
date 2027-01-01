@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_welcome_messages_section.h"
+#include "opal/opal_confirm_send.h"
 
 #include "api/api_sending.h"
 #include "apiwrap.h"
@@ -602,7 +603,12 @@ void WelcomeMessagesWidget::sendInlineResult(
 	}
 	const auto request = result->openRequest();
 	if (const auto document = request.document()) {
-		sendExistingDocument(document, options, {});
+		::Opal::ConfirmInlineSend(
+			controller()->uiShow(),
+			*result,
+			crl::guard(this, [=] {
+				sendExistingDocument(document, options, {});
+			}));
 	} else if (const auto photo = request.photo()) {
 		sendExistingPhoto(photo, options);
 	}

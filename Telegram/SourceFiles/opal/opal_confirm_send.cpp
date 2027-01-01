@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_lang.h"
 
 #include "data/data_document.h"
+#include "inline_bots/inline_bot_result.h"
 #include "lang/lang_keys.h"
 #include "opal/opal_settings.h"
 #include "ui/boxes/confirm_box.h"
@@ -39,6 +40,20 @@ bool Confirmed = false;
 	return QString();
 }
 
+void Ask(
+		std::shared_ptr<Ui::Show> show,
+		SendKind kind,
+		Fn<void()> send) {
+	show->showBox(Ui::MakeConfirmBox({
+		.text = Question(kind),
+		.confirmed = [=](Fn<void()> close) {
+			close();
+			send();
+		},
+		.confirmText = tr::lng_send_button(),
+	}));
+}
+
 } // namespace
 
 SendKind SendKindOf(not_null<DocumentData*> document) {
@@ -52,6 +67,25 @@ SendKind SendKindOf(not_null<DocumentData*> document) {
 	return SendKind::Other;
 }
 
+void ConfirmInlineSend(
+		std::shared_ptr<Ui::Show> show,
+		const InlineBots::Result &result,
+		Fn<void()> send) {
+	const auto document = result.sentDocument();
+	const auto kind = !document
+		? SendKind::Other
+		: result.isSticker()
+		? SendKind::Sticker
+		: result.isGif()
+		? SendKind::Gif
+		: SendKindOf(document);
+	if (!Asks(kind)) {
+		send();
+	} else if (show) {
+		Ask(std::move(show), kind, std::move(send));
+	}
+}
+
 bool ConfirmSend(
 		std::shared_ptr<Ui::Show> show,
 		SendKind kind,
@@ -59,16 +93,11 @@ bool ConfirmSend(
 	if (base::take(Confirmed) || !Asks(kind) || !show) {
 		return true;
 	}
-	show->showBox(Ui::MakeConfirmBox({
-		.text = Question(kind),
-		.confirmed = [=](Fn<void()> close) {
-			close();
-			Confirmed = true;
-			send();
-			Confirmed = false;
-		},
-		.confirmText = tr::lng_send_button(),
-	}));
+	Ask(std::move(show), kind, [=] {
+		Confirmed = true;
+		send();
+		Confirmed = false;
+	});
 	return false;
 }
 

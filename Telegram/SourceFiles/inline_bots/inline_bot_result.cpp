@@ -318,6 +318,12 @@ std::shared_ptr<Result> Result::Create(
 	return result;
 }
 
+DocumentData *Result::sentDocument() const {
+	return dynamic_cast<internal::SendFile*>(sendData.get())
+		? _document
+		: nullptr;
+}
+
 bool Result::onChoose(Layout::ItemBase *layout) {
 	if (_photo && _type == Type::Photo) {
 		const auto media = _photo->activeMediaView();

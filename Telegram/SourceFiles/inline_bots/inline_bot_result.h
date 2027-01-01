@@ -57,6 +57,13 @@ public:
 	DocumentData *document() const {
 		return _document;
 	}
+	[[nodiscard]] DocumentData *sentDocument() const;
+	[[nodiscard]] bool isGif() const {
+		return _type == Type::Gif;
+	}
+	[[nodiscard]] bool isSticker() const {
+		return _type == Type::Sticker;
+	}
 	const QString &contentUrl() const {
 		return _content_url;
 	}

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_scheduled_section.h"
+#include "opal/opal_confirm_send.h"
 
 #include "api/api_editing.h"
 #include "api/api_sending.h"
@@ -987,21 +988,21 @@ void ScheduledWidget::sendInlineResult(
 		Api::SendOptions options) {
 	auto action = prepareSendAction(options);
 	action.generateLocal = true;
-	session().api().sendInlineResult(
-		bot,
-		result.get(),
-		action,
-		std::nullopt);
+	const auto send = crl::guard(this, [=] {
+		session().api().sendInlineResult(
+			bot,
+			result.get(),
+			action,
+			std::nullopt);
 
-	_composeControls->clear();
-	//_saveDraftText = true;
-	//_saveDraftStart = crl::now();
-	//onDraftSave();
+		_composeControls->clear();
 
-	bot->session().recentInlineBots().bump(bot);
+		bot->session().recentInlineBots().bump(bot);
 
-	_composeControls->hidePanelsAnimated();
-	_composeControls->focus();
+		_composeControls->hidePanelsAnimated();
+		_composeControls->focus();
+	});
+	::Opal::ConfirmInlineSend(controller()->uiShow(), *result, send);
 }
 
 SendMenu::Details ScheduledWidget::sendMenuDetails() const {
