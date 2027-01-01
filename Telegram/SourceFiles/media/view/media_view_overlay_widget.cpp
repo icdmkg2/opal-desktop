@@ -2524,8 +2524,7 @@ void OverlayWidget::fillContextMenuActions(
 		}, &st::mediaMenuIconForward);
 	}
 	if (story && !story->peer()->isSelf()) {
-		const auto peerId = story->peer()->id;
-		const auto stealth = Opal::GhostStoriesFor(peerId);
+		const auto stealth = Opal::GhostStoriesFor(story->peer());
 		const auto global = Opal::Enabled(Opal::Option::GhostStories);
 		addAction(stealth
 			? Opal::Tr(u"Stop stealth viewing"_q)

@@ -318,7 +318,7 @@ void EmojiInteractions::sendAccumulatedOutgoing(
 		});
 	}
 	if (bunch.interactions.empty()
-		|| Opal::GhostTypingFor(item->history()->peer->id)) {
+		|| Opal::GhostTypingFor(item->history()->peer)) {
 		return;
 	}
 	const auto peer = item->history()->peer;
@@ -478,7 +478,7 @@ void EmojiInteractions::playStarted(not_null<PeerData*> peer, QString emoji) {
 	const auto i = map.find(emoji);
 	const auto now = crl::now();
 	if ((i != end(map) && now - i->second < kAccumulateSeenRequests)
-		|| Opal::GhostReadsFor(peer->id)) {
+		|| Opal::GhostReadsFor(peer)) {
 		return;
 	}
 	_session->api().request(MTPmessages_SetTyping(

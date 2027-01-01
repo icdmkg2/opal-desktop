@@ -23,22 +23,25 @@ inline constexpr auto All = Reads | Typing | Stories;
 // Ghost mode for chosen chats only: the chosen kinds (read receipts,
 // typing, story views) don't go out for them even with the global ghost
 // options off.
-[[nodiscard]] int GhostChatFlags(PeerId peer);
-void SetGhostChatFlags(PeerId peer, int flags);
-[[nodiscard]] bool IsGhostChat(PeerId peer);
-void SetGhostChat(PeerId peer, bool ghost); // All kinds, or none.
-[[nodiscard]] int GhostChatsCount();
-[[nodiscard]] rpl::producer<> GhostChatsChanges(); // Chats and exceptions.
+[[nodiscard]] int GhostChatFlags(not_null<const PeerData*> peer);
+void SetGhostChatFlags(not_null<const PeerData*> peer, int flags);
+[[nodiscard]] bool IsGhostChat(not_null<const PeerData*> peer);
+void SetGhostChat(not_null<const PeerData*> peer, bool ghost); // All kinds, or none.
 
 // "Ghost everywhere except": the global ghost options skip these chats.
-[[nodiscard]] bool IsGhostException(PeerId peer);
-void SetGhostException(PeerId peer, bool except);
+[[nodiscard]] bool IsGhostException(not_null<const PeerData*> peer);
+void SetGhostException(not_null<const PeerData*> peer, bool except);
 
 // (The global option, unless the chat is an exception) or the chat's own
 // ghost mode.
-[[nodiscard]] bool GhostReadsFor(PeerId peer);
-[[nodiscard]] bool GhostTypingFor(PeerId peer);
-[[nodiscard]] bool GhostStoriesFor(PeerId peer);
+[[nodiscard]] bool GhostReadsFor(not_null<const PeerData*> peer);
+[[nodiscard]] bool GhostTypingFor(not_null<const PeerData*> peer);
+[[nodiscard]] bool GhostStoriesFor(not_null<const PeerData*> peer);
+
+// Only the specific session's peer may use this one-shot allowance.
+void AllowNextRead(not_null<const PeerData*> peer);
+[[nodiscard]] bool ConsumeAllowedRead(not_null<const PeerData*> peer);
+[[nodiscard]] bool ReadAllowed(not_null<const PeerData*> peer);
 
 // Chats translated as soon as they open, into the chat translation
 // language, with Option::FreeTranslation or Premium.

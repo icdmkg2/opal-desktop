@@ -13,11 +13,9 @@ class SessionController;
 
 namespace Opal {
 
-// One file with everything Opal keeps: options and numbers, colors,
-// opal_data (snippets, bookmarks, ghost chats, alert words, hotkeys,
-// recurring messages, hidden chats) and, optionally, the vault.
-// Never included: the chat lock code, locked chats, the cloud session
-// and update bookkeeping.
+// Preferences, colors, snippets, bookmarks, account-specific ghost chats,
+// hidden chats and, optionally, the vault. Recurring schedules, lock codes,
+// locked chats, the cloud session and update bookkeeping stay local.
 struct BackupContents {
 	bool vault = true;
 };

@@ -970,7 +970,7 @@ void RepliesList::sendReadTillRequest() {
 	if (_readRequestTimer.isActive()) {
 		_readRequestTimer.cancel();
 	}
-	if (Opal::GhostReadsFor(_history->peer->id)) {
+	if (Opal::GhostReadsFor(_history->peer)) {
 		return;
 	}
 	const auto api = &_history->session().api();

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "opal/opal_settings.h"
+#include "opal/opal_data.h"
 #include "opal/opal_iconpacks.h"
 #include "opal/opal_colors.h"
 #include "opal/opal_crypto.h"
@@ -287,23 +288,6 @@ Range NumberRange(Number number) {
 	return Find(number).range;
 }
 
-base::flat_set<uint64> &AllowedReads() {
-	static auto result = base::flat_set<uint64>();
-	return result;
-}
-
-void AllowNextRead(uint64 peerId) {
-	AllowedReads().emplace(peerId);
-}
-
-bool ReadAllowed(uint64 peerId) {
-	return AllowedReads().contains(peerId);
-}
-
-bool ConsumeAllowedRead(uint64 peerId) {
-	return AllowedReads().remove(peerId);
-}
-
 QByteArray ExportJson() {
 	auto &store = Instance();
 	auto object = QJsonObject();
@@ -327,6 +311,12 @@ bool ImportJson(const QByteArray &json) {
 	auto &store = Instance();
 	for (const auto &entry : kOptions) {
 		const auto value = object.value(entry.key);
+		if (entry.option == Option::FreeRepeat
+			&& !store.option(entry.option).current()
+			&& !StoredValue(u"recurring_messages"_q).toArray().isEmpty()) {
+			// Only an explicit local action may resume paused schedules.
+			continue;
+		}
 		if (value.isBool()) {
 			store.option(entry.option) = value.toBool();
 		}

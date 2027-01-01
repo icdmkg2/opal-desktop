@@ -146,11 +146,6 @@ bool ImportTheme(const QByteArray &json);
 [[nodiscard]] QByteArray ExportJson();
 bool ImportJson(const QByteArray &json);
 
-// Lets one read request through ghost mode, used when replying.
-void AllowNextRead(uint64 peerId);
-[[nodiscard]] bool ConsumeAllowedRead(uint64 peerId);
-[[nodiscard]] bool ReadAllowed(uint64 peerId);
-
 // Applies the stored values to the UI and keeps them in sync.
 void Start();
 

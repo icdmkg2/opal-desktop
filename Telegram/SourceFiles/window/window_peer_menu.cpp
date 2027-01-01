@@ -2011,7 +2011,7 @@ void Filler::fillContextMenuActions() {
 			: Opal::Tr(u"Lock chat"_q), [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
-		if (Opal::IsGhostChat(peer->id)) {
+		if (Opal::IsGhostChat(peer)) {
 			_addAction(Opal::Tr(u"Ghost mode here…"_q), [=] {
 				Opal::ShowGhostChatBox(controller, peer);
 			}, &st::menuIconStealth);
@@ -2023,8 +2023,8 @@ void Filler::fillContextMenuActions() {
 		if (Opal::Enabled(Opal::Option::GhostReadReceipts)
 			|| Opal::Enabled(Opal::Option::GhostTyping)
 			|| Opal::Enabled(Opal::Option::GhostStories)
-			|| Opal::IsGhostException(peer->id)) {
-			_addAction(Opal::IsGhostException(peer->id)
+			|| Opal::IsGhostException(peer)) {
+			_addAction(Opal::IsGhostException(peer)
 				? Opal::Tr(u"Ghost this chat again"_q)
 				: Opal::Tr(u"Never ghost this chat"_q), [=] {
 				Opal::ToggleGhostException(controller, peer);
@@ -2124,7 +2124,7 @@ void Filler::fillHistoryActions() {
 			: Opal::Tr(u"Lock chat"_q), [=] {
 			Opal::ToggleChatLocked(controller, peer);
 		}, &st::menuIconLock);
-		if (Opal::IsGhostChat(peer->id)) {
+		if (Opal::IsGhostChat(peer)) {
 			_addAction(Opal::Tr(u"Ghost mode here…"_q), [=] {
 				Opal::ShowGhostChatBox(controller, peer);
 			}, &st::menuIconStealth);
@@ -2136,8 +2136,8 @@ void Filler::fillHistoryActions() {
 		if (Opal::Enabled(Opal::Option::GhostReadReceipts)
 			|| Opal::Enabled(Opal::Option::GhostTyping)
 			|| Opal::Enabled(Opal::Option::GhostStories)
-			|| Opal::IsGhostException(peer->id)) {
-			_addAction(Opal::IsGhostException(peer->id)
+			|| Opal::IsGhostException(peer)) {
+			_addAction(Opal::IsGhostException(peer)
 				? Opal::Tr(u"Ghost this chat again"_q)
 				: Opal::Tr(u"Never ghost this chat"_q), [=] {
 				Opal::ToggleGhostException(controller, peer);

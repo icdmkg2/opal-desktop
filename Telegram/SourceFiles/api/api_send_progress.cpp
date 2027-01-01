@@ -154,7 +154,7 @@ void SendProgressManager::send(const Key &key, int progress) {
 }
 
 bool SendProgressManager::skipRequest(const Key &key) const {
-	if (Opal::GhostTypingFor(key.history->peer->id)) {
+	if (Opal::GhostTypingFor(key.history->peer)) {
 		return true;
 	}
 	const auto user = key.history->peer->asUser();

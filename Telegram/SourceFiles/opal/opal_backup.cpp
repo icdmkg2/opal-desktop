@@ -45,6 +45,10 @@ constexpr auto kMinPassword = 6;
 	static const auto keys = base::flat_set<QString>{
 		u"chat_code"_q,
 		u"locked_chats"_q,
+		u"recurring_messages"_q,
+		// Legacy lists have no account identity on another device.
+		u"ghost_chats"_q,
+		u"ghost_except"_q,
 		u"cloud_session"_q,
 		u"cloud_user"_q,
 		u"cloud_auto_on"_q,

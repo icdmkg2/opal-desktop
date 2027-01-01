@@ -1526,7 +1526,7 @@ void ApiWrap::markContentsRead(
 	for (const auto &item : items) {
 		if (!item->markContentsRead(true) || !item->isRegular()) {
 			continue;
-		} else if (Opal::GhostReadsFor(item->history()->peer->id)) {
+		} else if (Opal::GhostReadsFor(item->history()->peer)) {
 			continue;
 		}
 		if (const auto channel = item->history()->peer->asChannel()) {
@@ -1553,7 +1553,7 @@ void ApiWrap::markContentsRead(
 void ApiWrap::markContentsRead(not_null<HistoryItem*> item) {
 	if (!item->markContentsRead(true)
 		|| !item->isRegular()
-		|| Opal::GhostReadsFor(item->history()->peer->id)) {
+		|| Opal::GhostReadsFor(item->history()->peer)) {
 		return;
 	}
 	const auto ids = MTP_vector<MTPint>(1, MTP_int(item->id));
@@ -4016,13 +4016,13 @@ void ApiWrap::sendAction(const SendAction &action) {
 		} else if (sublist && sublist->parentChat()) {
 			sublist->readTillEnd();
 		} else {
-			if (::Opal::GhostReadsFor(action.history->peer->id)
+			if (::Opal::GhostReadsFor(action.history->peer)
 				&& ::Opal::Enabled(::Opal::Option::GhostReadOnSend)) {
-				::Opal::AllowNextRead(action.history->peer->id.value);
+				::Opal::AllowNextRead(action.history->peer);
 			}
 			_session->data().histories().readInbox(action.history);
 			[[maybe_unused]] const auto unused = ::Opal::ConsumeAllowedRead(
-				action.history->peer->id.value);
+				action.history->peer);
 		}
 		action.history->getReadyFor(ShowAtTheEndMsgId);
 	}

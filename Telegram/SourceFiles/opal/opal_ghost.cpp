@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
+#include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "opal/opal_data.h"
@@ -40,8 +41,8 @@ struct Cache {
 	// Ghost chats with their GhostFlag bits.
 	base::flat_map<uint64, int> peers;
 	base::flat_set<uint64> except;
-	bool loaded = false;
-	rpl::lifetime lifetime;
+	QString chatsKey;
+	QString exceptKey;
 };
 
 [[nodiscard]] base::flat_set<uint64> Read(const QString &key) {
@@ -56,9 +57,9 @@ struct Cache {
 }
 
 // Entries are "id" (1.1, every kind) or {"id":"...","f":flags}.
-[[nodiscard]] base::flat_map<uint64, int> ReadGhost() {
+[[nodiscard]] base::flat_map<uint64, int> ReadGhost(const QString &key) {
 	auto result = base::flat_map<uint64, int>();
-	for (const auto &value : StoredValue(kKey).toArray()) {
+	for (const auto &value : StoredValue(key).toArray()) {
 		if (value.isString()) {
 			if (const auto id = value.toString().toULongLong()) {
 				result.emplace(id, GhostFlag::All);
@@ -75,20 +76,64 @@ struct Cache {
 	return result;
 }
 
-[[nodiscard]] Cache &Instance() {
-	static auto result = Cache();
-	if (!result.loaded) {
-		result.loaded = true;
-		result.peers = ReadGhost();
-		result.except = Read(kExceptKey);
-		StoredChanges(kKey) | rpl::on_next([] {
-			Instance().peers = ReadGhost();
-		}, result.lifetime);
-		StoredChanges(kExceptKey) | rpl::on_next([] {
-			Instance().except = Read(kExceptKey);
-		}, result.lifetime);
+[[nodiscard]] QString AccountKey(const QString &key, uint64 account) {
+	return key + '_' + QString::number(account);
+}
+
+void MigrateGhost(const QString &key) {
+	const auto legacy = StoredValue(key);
+	if (!legacy.isArray()) {
+		return;
 	}
-	return result;
+	const auto &domain = Core::App().domain();
+	if (!domain.accountsAuthedCount()) {
+		return;
+	}
+	// Preserve existing protection, but never guess who may reveal activity.
+	if (key == kExceptKey && domain.accountsAuthedCount() > 1) {
+		SetStoredValue(key, QJsonObject{ { u"unassigned"_q, legacy } });
+		return;
+	}
+	for (const auto &[index, account] : domain.accounts()) {
+		if (const auto session = account->maybeSession()) {
+			const auto scoped = AccountKey(key, session->uniqueId());
+			if (StoredValue(scoped).isUndefined()) {
+				SetStoredValue(scoped, legacy);
+			}
+		}
+	}
+	SetStoredValue(key, QJsonValue());
+}
+
+[[nodiscard]] const Cache &Instance(Main::Session &session) {
+	static auto caches = base::flat_map<Main::Session*, Cache*>();
+	if (const auto i = caches.find(&session); i != end(caches)) {
+		return *i->second;
+	}
+	MigrateGhost(kKey);
+	MigrateGhost(kExceptKey);
+	auto &lifetime = session.lifetime();
+	const auto cache = lifetime.make_state<Cache>();
+	caches.emplace(&session, cache);
+	lifetime.add([owner = &session] { caches.remove(owner); });
+	cache->chatsKey = AccountKey(kKey, session.uniqueId());
+	cache->exceptKey = AccountKey(kExceptKey, session.uniqueId());
+	cache->peers = ReadGhost(cache->chatsKey);
+	cache->except = Read(cache->exceptKey);
+	StoredChanges(cache->chatsKey) | rpl::on_next([=] {
+		cache->peers = ReadGhost(cache->chatsKey);
+	}, lifetime);
+	StoredChanges(cache->exceptKey) | rpl::on_next([=] {
+		cache->except = Read(cache->exceptKey);
+	}, lifetime);
+	return *cache;
+}
+
+[[nodiscard]] rpl::producer<> GhostChatsChanges(Main::Session &session) {
+	const auto &cache = Instance(session);
+	return rpl::merge(
+		StoredChanges(cache.chatsKey),
+		StoredChanges(cache.exceptKey));
 }
 
 void Write(const QString &key, const base::flat_set<uint64> &peers) {
@@ -99,7 +144,9 @@ void Write(const QString &key, const base::flat_set<uint64> &peers) {
 	SetStoredValue(key, array);
 }
 
-void WriteGhost(const base::flat_map<uint64, int> &peers) {
+void WriteGhost(
+		const QString &key,
+		const base::flat_map<uint64, int> &peers) {
 	auto array = QJsonArray();
 	for (const auto &[id, flags] : peers) {
 		if (flags == GhostFlag::All) {
@@ -111,7 +158,7 @@ void WriteGhost(const base::flat_map<uint64, int> &peers) {
 			array.push_back(object);
 		}
 	}
-	SetStoredValue(kKey, array);
+	SetStoredValue(key, array);
 }
 
 [[nodiscard]] QString TranslateKey(not_null<PeerData*> peer) {
@@ -131,58 +178,65 @@ void WriteGhost(const base::flat_map<uint64, int> &peers) {
 	return key;
 }
 
-[[nodiscard]] bool GlobalFor(Option option, PeerId peer) {
+[[nodiscard]] base::flat_set<const PeerData*> &AllowedReads() {
+	static auto result = base::flat_set<const PeerData*>();
+	return result;
+}
+
+[[nodiscard]] bool GlobalFor(Option option, not_null<const PeerData*> peer) {
 	return Enabled(option) && !IsGhostException(peer);
 }
 
 } // namespace
 
-int GhostChatFlags(PeerId peer) {
-	if (!peer) {
+int GhostChatFlags(not_null<const PeerData*> peer) {
+	if (!peer->id) {
 		return 0;
 	}
-	const auto &peers = Instance().peers;
-	const auto i = peers.find(SerializePeerId(peer));
+	const auto &peers = Instance(peer->session()).peers;
+	const auto i = peers.find(SerializePeerId(peer->id));
 	return (i != end(peers)) ? i->second : 0;
 }
 
-void SetGhostChatFlags(PeerId peer, int flags) {
+void SetGhostChatFlags(not_null<const PeerData*> peer, int flags) {
 	flags &= GhostFlag::All;
-	if (!peer || GhostChatFlags(peer) == flags) {
+	if (!peer->id || GhostChatFlags(peer) == flags) {
 		return;
 	}
-	auto peers = Instance().peers;
+	const auto &cache = Instance(peer->session());
+	auto peers = cache.peers;
 	if (flags) {
-		peers[SerializePeerId(peer)] = flags;
+		peers[SerializePeerId(peer->id)] = flags;
 	} else {
-		peers.remove(SerializePeerId(peer));
+		peers.remove(SerializePeerId(peer->id));
 	}
-	WriteGhost(peers);
+	WriteGhost(cache.chatsKey, peers);
 }
 
-bool IsGhostChat(PeerId peer) {
+bool IsGhostChat(not_null<const PeerData*> peer) {
 	return GhostChatFlags(peer) != 0;
 }
 
-void SetGhostChat(PeerId peer, bool ghost) {
+void SetGhostChat(not_null<const PeerData*> peer, bool ghost) {
 	SetGhostChatFlags(peer, ghost ? GhostFlag::All : 0);
 }
 
-bool IsGhostException(PeerId peer) {
-	return peer && Instance().except.contains(SerializePeerId(peer));
+bool IsGhostException(not_null<const PeerData*> peer) {
+	return Instance(peer->session()).except.contains(SerializePeerId(peer->id));
 }
 
-void SetGhostException(PeerId peer, bool except) {
-	if (!peer || IsGhostException(peer) == except) {
+void SetGhostException(not_null<const PeerData*> peer, bool except) {
+	if (!peer->id || IsGhostException(peer) == except) {
 		return;
 	}
-	auto peers = Instance().except;
+	const auto &cache = Instance(peer->session());
+	auto peers = cache.except;
 	if (except) {
-		peers.emplace(SerializePeerId(peer));
+		peers.emplace(SerializePeerId(peer->id));
 	} else {
-		peers.remove(SerializePeerId(peer));
+		peers.remove(SerializePeerId(peer->id));
 	}
-	Write(kExceptKey, peers);
+	Write(cache.exceptKey, peers);
 }
 
 bool IsAutoTranslateChat(not_null<PeerData*> peer) {
@@ -204,25 +258,29 @@ void SetAutoTranslateChat(not_null<PeerData*> peer, bool enabled) {
 	Write(key, peers);
 }
 
-int GhostChatsCount() {
-	return int(Instance().peers.size());
+void AllowNextRead(not_null<const PeerData*> peer) {
+	AllowedReads().emplace(peer.get());
 }
 
-rpl::producer<> GhostChatsChanges() {
-	return rpl::merge(StoredChanges(kKey), StoredChanges(kExceptKey));
+bool ReadAllowed(not_null<const PeerData*> peer) {
+	return AllowedReads().contains(peer.get());
 }
 
-bool GhostReadsFor(PeerId peer) {
+bool ConsumeAllowedRead(not_null<const PeerData*> peer) {
+	return AllowedReads().remove(peer.get());
+}
+
+bool GhostReadsFor(not_null<const PeerData*> peer) {
 	return GlobalFor(Option::GhostReadReceipts, peer)
 		|| (GhostChatFlags(peer) & GhostFlag::Reads);
 }
 
-bool GhostTypingFor(PeerId peer) {
+bool GhostTypingFor(not_null<const PeerData*> peer) {
 	return GlobalFor(Option::GhostTyping, peer)
 		|| (GhostChatFlags(peer) & GhostFlag::Typing);
 }
 
-bool GhostStoriesFor(PeerId peer) {
+bool GhostStoriesFor(not_null<const PeerData*> peer) {
 	return GlobalFor(Option::GhostStories, peer)
 		|| (GhostChatFlags(peer) & GhostFlag::Stories);
 }
@@ -230,8 +288,8 @@ bool GhostStoriesFor(PeerId peer) {
 void ToggleGhostChat(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer) {
-	const auto ghost = !IsGhostChat(peer->id);
-	SetGhostChat(peer->id, ghost);
+	const auto ghost = !IsGhostChat(peer);
+	SetGhostChat(peer, ghost);
 	controller->showToast(ghost
 		? Opal::Tr(u"Ghost mode is on in %1: no read receipts, typing or story "
 			"views go out here."_q).arg(peer->name())
@@ -241,8 +299,8 @@ void ToggleGhostChat(
 void ToggleGhostException(
 		not_null<Window::SessionController*> controller,
 		not_null<PeerData*> peer) {
-	const auto except = !IsGhostException(peer->id);
-	SetGhostException(peer->id, except);
+	const auto except = !IsGhostException(peer);
+	SetGhostException(peer, except);
 	controller->showToast(except
 		? Opal::Tr(u"%1 now sees your read receipts, typing and story views, even "
 			"with ghost mode on."_q).arg(peer->name())
@@ -264,15 +322,15 @@ void ShowGhostChatBox(
 					st::settingsButtonNoIcon),
 				style::margins());
 			const auto on = [=] {
-				return (GhostChatFlags(peer->id) & flag) != 0;
+				return (GhostChatFlags(peer) & flag) != 0;
 			};
 			button->toggleOn(rpl::single(
 				on()
-			) | rpl::then(GhostChatsChanges() | rpl::map(on)));
+			) | rpl::then(GhostChatsChanges(peer->session()) | rpl::map(on)));
 			button->toggledChanges(
 			) | rpl::on_next([=](bool on) {
-				const auto flags = GhostChatFlags(peer->id);
-				SetGhostChatFlags(peer->id, on ? (flags | flag) : (flags & ~flag));
+				const auto flags = GhostChatFlags(peer);
+				SetGhostChatFlags(peer, on ? (flags | flag) : (flags & ~flag));
 			}, button->lifetime());
 		};
 		add(Opal::Tr(u"Hide read receipts"_q), GhostFlag::Reads);
@@ -334,7 +392,7 @@ void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 				return result;
 			};
 			auto ghosts = std::vector<std::pair<not_null<PeerData*>, int>>();
-			for (const auto &[id, flags] : Instance().peers) {
+			for (const auto &[id, flags] : Instance(*session).peers) {
 				if (const auto peer = loaded(id)) {
 					ghosts.emplace_back(peer, flags);
 				}
@@ -366,7 +424,7 @@ void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 				});
 			}
 			auto excepted = std::vector<not_null<PeerData*>>();
-			for (const auto id : Instance().except) {
+			for (const auto id : Instance(*session).except) {
 				if (const auto peer = loaded(id)) {
 					excepted.push_back(peer);
 				}
@@ -380,16 +438,16 @@ void ShowGhostChatsBox(not_null<Window::SessionController*> controller) {
 							list,
 							rpl::single(peer->name()),
 							st::settingsButtonNoIcon));
-					const auto id = peer->id;
 					button->setClickedCallback([=] {
-						SetGhostException(id, false);
+						SetGhostException(peer, false);
 					});
 				}
 			}
 			list->resizeToWidth(st::boxWideWidth);
 		};
 		fill();
-		GhostChatsChanges() | rpl::on_next(fill, box->lifetime());
+		GhostChatsChanges(controller->session()) | rpl::on_next(
+			fill, box->lifetime());
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	}));
 }

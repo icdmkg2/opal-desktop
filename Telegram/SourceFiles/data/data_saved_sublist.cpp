@@ -655,7 +655,7 @@ void SavedSublist::sendReadTillRequest() {
 	if (_readRequestTimer.isActive()) {
 		_readRequestTimer.cancel();
 	}
-	if (Opal::GhostReadsFor(parentChat->id)) {
+	if (Opal::GhostReadsFor(parentChat)) {
 		return;
 	}
 	const auto api = &_parent->session().api();

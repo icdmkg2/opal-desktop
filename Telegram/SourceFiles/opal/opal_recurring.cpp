@@ -10,7 +10,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_common.h"
 #include "apiwrap.h"
-#include "base/call_delayed.h"
 #include "base/random.h"
 #include "base/timer.h"
 #include "base/unixtime.h"
@@ -43,6 +42,7 @@ const auto kKey = u"recurring_messages"_q;
 constexpr auto kDay = TimeId(24 * 60 * 60);
 constexpr auto kMaxAhead = TimeId(300) * kDay;
 constexpr auto kMaxCopiesAtOnce = 40;
+constexpr auto kRetryEach = crl::time(60 * 1000);
 constexpr auto kCheckEach = crl::time(60 * 60 * 1000);
 
 struct Rule {
@@ -123,13 +123,10 @@ void WriteRules(const std::vector<Rule> &rules) {
 }
 
 void SendCopy(
-		not_null<Main::Session*> session,
+		not_null<PeerData*> peer,
 		const Rule &rule,
 		TimeId when) {
-	const auto peer = session->data().peerLoaded(DeserializePeerId(rule.peer));
-	if (!peer) {
-		return;
-	}
+	const auto session = &peer->session();
 	const auto history = session->data().history(peer);
 	auto options = Api::SendOptions();
 	options.scheduled = when;
@@ -151,14 +148,15 @@ void SendCopy(
 }
 
 // Schedules the copies that came into the horizon since the last check.
-void TopUp(not_null<Main::Session*> session) {
+crl::time TopUp(not_null<Main::Session*> session) {
 	if (!Enabled(Option::FreeRepeat)) {
-		return;
+		return kCheckEach;
 	}
 	auto rules = ReadRules();
-	const auto user = session->userId().bare;
+	const auto user = session->uniqueId();
 	const auto now = base::unixtime::now();
 	auto changed = false;
+	auto delay = kCheckEach;
 	for (auto &rule : rules) {
 		if (rule.user != user) {
 			continue;
@@ -170,9 +168,18 @@ void TopUp(not_null<Main::Session*> session) {
 			changed = true;
 		}
 		const auto till = now + Horizon(rule.period);
+		if (rule.next > till) {
+			continue;
+		}
+		const auto peer = session->data().peerLoaded(
+			DeserializePeerId(rule.peer));
+		if (!peer) {
+			delay = kRetryEach;
+			continue;
+		}
 		auto copies = 0;
 		while (rule.next <= till && copies < kMaxCopiesAtOnce) {
-			SendCopy(session, rule, rule.next);
+			SendCopy(peer, rule, rule.next);
 			rule.next += rule.period;
 			++copies;
 			changed = true;
@@ -181,6 +188,7 @@ void TopUp(not_null<Main::Session*> session) {
 	if (changed) {
 		WriteRules(rules);
 	}
+	return delay;
 }
 
 void FillRules(
@@ -191,7 +199,7 @@ void FillRules(
 		delete list->widgetAt(0);
 	}
 	const auto session = &controller->session();
-	const auto user = session->userId().bare;
+	const auto user = session->uniqueId();
 	auto mine = std::vector<Rule>();
 	for (const auto &rule : ReadRules()) {
 		if (rule.user == user) {
@@ -270,7 +278,7 @@ bool TakeRecurring(Api::MessageToSend &message) {
 	auto rules = ReadRules();
 	rules.push_back(Rule{
 		.id = QString::number(base::RandomValue<uint64>(), 16),
-		.user = session->userId().bare,
+		.user = session->uniqueId(),
 		.peer = SerializePeerId(history->peer->id),
 		.topic = message.action.replyTo.topicRootId.bare,
 		.text = message.textWithTags.text,
@@ -290,17 +298,20 @@ bool TakeRecurring(Api::MessageToSend &message) {
 
 void StartRecurring(not_null<Window::SessionController*> controller) {
 	const auto session = &controller->session();
-	const auto timer = controller->lifetime().make_state<base::Timer>([=] {
-		TopUp(session);
+	static auto started = base::flat_set<Main::Session*>();
+	if (!started.emplace(session).second) {
+		return;
+	}
+	session->lifetime().add([=] { started.remove(session); });
+	const auto timer = session->lifetime().make_state<base::Timer>();
+	timer->setCallback([=] {
+		timer->callOnce(TopUp(session));
 	});
-	timer->callEach(kCheckEach);
-	base::call_delayed(10 * crl::time(1000), controller, [=] {
-		TopUp(session);
-	});
+	timer->callOnce(10 * crl::time(1000));
 }
 
 int RecurringCount(not_null<Window::SessionController*> controller) {
-	const auto user = controller->session().userId().bare;
+	const auto user = controller->session().uniqueId();
 	return int(ranges::count(ReadRules(), user, &Rule::user));
 }
 

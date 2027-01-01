@@ -1270,7 +1270,7 @@ void Stories::markAsRead(FullStoryId id, bool viewed) {
 		return;
 	}
 	const auto story = *maybeStory;
-	const auto ghost = Opal::GhostStoriesFor(id.peer);
+	const auto ghost = Opal::GhostStoriesFor(story->peer());
 	if (story->expired() && story->inProfile() && !ghost) {
 		_incrementViewsPending[id.peer].emplace(id.story);
 		if (!_incrementViewsTimer.isActive()) {

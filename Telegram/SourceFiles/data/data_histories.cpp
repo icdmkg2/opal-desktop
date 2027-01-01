@@ -187,7 +187,7 @@ void Histories::clearAll() {
 
 void Histories::readInbox(not_null<History*> history) {
 	DEBUG_LOG(("Reading: readInbox called."));
-	if (Opal::ReadAllowed(history->peer->id.value)
+	if (Opal::ReadAllowed(history->peer)
 		&& history->lastServerMessageKnown()) {
 		const auto last = history->lastServerMessage();
 		if (last && IsServerMsgId(last->id)) {
@@ -700,7 +700,7 @@ void Histories::reportPendingDeliveries() {
 	for (auto i = begin(pending); i != end(pending);) {
 		auto &[peer, ids] = *i;
 		auto list = QVector<MTPint>();
-		if (Opal::IsGhostChat(peer->id)) {
+		if (Opal::IsGhostChat(peer)) {
 			i = pending.erase(i);
 			continue;
 		} else if (_deliveryReportSent.contains(peer)) {
@@ -770,8 +770,8 @@ void Histories::sendReadRequests() {
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
 
-	if (Opal::GhostReadsFor(history->peer->id)
-		&& !Opal::ConsumeAllowedRead(history->peer->id.value)) {
+	if (Opal::GhostReadsFor(history->peer)
+		&& !Opal::ConsumeAllowedRead(history->peer)) {
 		state.willReadTill = 0;
 		state.willReadWhen = 0;
 		return;
