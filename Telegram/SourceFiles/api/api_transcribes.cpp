@@ -185,7 +185,9 @@ void Transcribes::toggleSummary(not_null<HistoryItem*> item) {
 		summarize(item);
 	} else if (!i->second.loading) {
 		auto &entry = i->second;
-		if (entry.result.empty()) {
+		if (entry.result.empty()
+			|| (!entry.shown && entry.languageId != item->history()->translatedTo())) {
+			entry.result = {};
 			summarize(item);
 		} else {
 			entry.shown = entry.premiumRequired ? false : !entry.shown;
@@ -448,12 +450,14 @@ void Transcribes::summarize(not_null<HistoryItem*> item) {
 		entry.requestId = 0;
 		entry.shown = false;
 		entry.loading = false;
+		entry.result = {};
 		if (const auto item = _session->data().message(id)) {
 			_session->data().requestItemTextRefresh(item);
 		}
 	}).send();
 
 	auto &entry = _summaries.emplace(id).first->second;
+	entry.languageId = translatedTo;
 	entry.requestId = requestId;
 	entry.shown = true;
 	entry.loading = true;
@@ -464,7 +468,7 @@ void Transcribes::summarize(not_null<HistoryItem*> item) {
 
 void Transcribes::checkSummaryToTranslate(FullMsgId id) {
 	const auto i = _summaries.find(id);
-	if (i == _summaries.end() || i->second.result.empty()) {
+	if (i == _summaries.end() || !i->second.shown) {
 		return;
 	}
 	const auto item = _session->data().message(id);
@@ -473,6 +477,9 @@ void Transcribes::checkSummaryToTranslate(FullMsgId id) {
 	}
 	const auto translatedTo = item->history()->translatedTo();
 	if (i->second.languageId != translatedTo) {
+		if (const auto requestId = base::take(i->second.requestId)) {
+			_api.request(requestId).cancel();
+		}
 		i->second.result = tr::lng_contacts_loading(tr::now, tr::italic);
 		summarize(item);
 	}
