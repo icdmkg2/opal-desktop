@@ -152,6 +152,9 @@ void SendCopy(
 
 // Schedules the copies that came into the horizon since the last check.
 void TopUp(not_null<Main::Session*> session) {
+	if (!Enabled(Option::FreeRepeat)) {
+		return;
+	}
 	auto rules = ReadRules();
 	const auto user = session->userId().bare;
 	const auto now = base::unixtime::now();
