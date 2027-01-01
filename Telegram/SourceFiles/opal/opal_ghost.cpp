@@ -8,9 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "opal/opal_ghost.h"
 #include "opal/opal_lang.h"
 
+#include "core/application.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "opal/opal_data.h"
 #include "opal/opal_settings.h"
@@ -38,7 +40,6 @@ struct Cache {
 	// Ghost chats with their GhostFlag bits.
 	base::flat_map<uint64, int> peers;
 	base::flat_set<uint64> except;
-	base::flat_set<uint64> translate;
 	bool loaded = false;
 	rpl::lifetime lifetime;
 };
@@ -80,15 +81,11 @@ struct Cache {
 		result.loaded = true;
 		result.peers = ReadGhost();
 		result.except = Read(kExceptKey);
-		result.translate = Read(kTranslateKey);
 		StoredChanges(kKey) | rpl::on_next([] {
 			Instance().peers = ReadGhost();
 		}, result.lifetime);
 		StoredChanges(kExceptKey) | rpl::on_next([] {
 			Instance().except = Read(kExceptKey);
-		}, result.lifetime);
-		StoredChanges(kTranslateKey) | rpl::on_next([] {
-			Instance().translate = Read(kTranslateKey);
 		}, result.lifetime);
 	}
 	return result;
@@ -115,6 +112,23 @@ void WriteGhost(const base::flat_map<uint64, int> &peers) {
 		}
 	}
 	SetStoredValue(kKey, array);
+}
+
+[[nodiscard]] QString TranslateKey(not_null<PeerData*> peer) {
+	const auto key = kTranslateKey + '_' + QString::number(
+		peer->session().uniqueId());
+	const auto legacy = StoredValue(kTranslateKey);
+	if (legacy.isArray()) {
+		// Old preferences have no owner. Never guess between accounts.
+		if (Core::App().domain().accountsAuthedCount() == 1
+			&& StoredValue(key).isUndefined()) {
+			SetStoredValue(key, legacy);
+			SetStoredValue(kTranslateKey, QJsonValue());
+		} else {
+			SetStoredValue(kTranslateKey, QJsonObject{ { u"unassigned"_q, legacy } });
+		}
+	}
+	return key;
 }
 
 [[nodiscard]] bool GlobalFor(Option option, PeerId peer) {
@@ -171,21 +185,23 @@ void SetGhostException(PeerId peer, bool except) {
 	Write(kExceptKey, peers);
 }
 
-bool IsAutoTranslateChat(PeerId peer) {
-	return peer && Instance().translate.contains(SerializePeerId(peer));
+bool IsAutoTranslateChat(not_null<PeerData*> peer) {
+	return Read(TranslateKey(peer)).contains(SerializePeerId(peer->id));
 }
 
-void SetAutoTranslateChat(PeerId peer, bool enabled) {
-	if (!peer || IsAutoTranslateChat(peer) == enabled) {
+void SetAutoTranslateChat(not_null<PeerData*> peer, bool enabled) {
+	const auto key = TranslateKey(peer);
+	auto peers = Read(key);
+	const auto id = SerializePeerId(peer->id);
+	if (peers.contains(id) == enabled) {
 		return;
 	}
-	auto peers = Instance().translate;
 	if (enabled) {
-		peers.emplace(SerializePeerId(peer));
+		peers.emplace(id);
 	} else {
-		peers.remove(SerializePeerId(peer));
+		peers.remove(id);
 	}
-	Write(kTranslateKey, peers);
+	Write(key, peers);
 }
 
 int GhostChatsCount() {

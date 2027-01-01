@@ -42,8 +42,8 @@ void SetGhostException(PeerId peer, bool except);
 
 // Chats translated as soon as they open, into the chat translation
 // language, with Option::FreeTranslation or Premium.
-[[nodiscard]] bool IsAutoTranslateChat(PeerId peer);
-void SetAutoTranslateChat(PeerId peer, bool enabled);
+[[nodiscard]] bool IsAutoTranslateChat(not_null<PeerData*> peer);
+void SetAutoTranslateChat(not_null<PeerData*> peer, bool enabled);
 
 // Chat menu action and the list in Opal settings.
 void ToggleGhostChat(

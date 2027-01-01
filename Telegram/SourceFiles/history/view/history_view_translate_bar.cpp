@@ -504,12 +504,11 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 			&st::menuIconBlock);
 	}
 	{
-		const auto peerId = history->peer->id;
-		const auto automatic = Opal::IsAutoTranslateChat(peerId);
+		const auto automatic = Opal::IsAutoTranslateChat(history->peer);
 		_menu->addAction(automatic
 			? Opal::Tr(u"Stop translating automatically"_q)
 			: Opal::Tr(u"Always translate this chat"_q), [=] {
-			Opal::SetAutoTranslateChat(peerId, !automatic);
+			Opal::SetAutoTranslateChat(history->peer, !automatic);
 			TranslateTo(history, automatic ? LanguageId() : to);
 		}, &st::menuIconTranslate);
 	}
