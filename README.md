@@ -286,6 +286,17 @@ Build from source using the [Linux guide](docs/building-linux.md). The executabl
 ## 📝 What's new
 
 <details open>
+<summary><b>1.4.3</b></summary>
+
+- Chats translate automatically only when you choose that option for the chat and account. Dismissed summaries stay hidden when you change languages.
+- Ghost Mode settings and exceptions are separate for each account. If you had multiple accounts, review your exceptions after updating.
+- Inline GIFs and stickers respect your send confirmation settings. Editing a message keeps automatic link previews off when you have disabled them.
+- Backups no longer restore cancelled recurring messages or resume paused schedules. Opal retries when a scheduled chat is still loading.
+- Cloud backups recheck your account and settings before uploading.
+
+</details>
+
+<details>
 <summary><b>1.4.2</b></summary>
 
 - Windows refreshes the taskbar icon when you change it in Opal Preferences and when Explorer recreates the taskbar button.
@@ -355,7 +366,7 @@ The installer lands in **out\Release**. Omit **installer** for Debug. Rerun the 
 
 **Where things are:** Opal's code lives in `Telegram/SourceFiles/opal/`. The settings page is `settings/sections/settings_opal.cpp`, and the style values are in `ui/opal.style`.
 
-**Publishing an update:** raise `OpalVersionStr` in `opal/opal_version.h` and `MyAppVersion` in the Inno script. For 1.4.2, the release tag is `v1.4.2`. Attach `OpalSetup-x64-1.4.2.exe` for Windows and `Opal-1.4.2-x86_64.AppImage` for Linux so each updater can find its package.
+**Publishing an update:** raise `OpalVersionStr` in `opal/opal_version.h` and `MyAppVersion` in the Inno script. For 1.4.3, the release tag is `v1.4.3`. Attach `OpalSetup-x64-1.4.3.exe` for Windows and `Opal-1.4.3-x86_64.AppImage` for Linux so each updater can find its package.
 
 </details>
 
