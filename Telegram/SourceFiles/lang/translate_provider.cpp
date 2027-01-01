@@ -81,9 +81,11 @@ class FallbackTranslateProvider final
 public:
 	FallbackTranslateProvider(
 		not_null<Main::Session*> session,
-		std::unique_ptr<Ui::TranslateProvider> main)
+		std::unique_ptr<Ui::TranslateProvider> main,
+		Fn<bool(LanguageId)> allowFallback)
 	: _session(session)
-	, _main(std::move(main)) {
+	, _main(std::move(main))
+	, _allowFallback(std::move(allowFallback)) {
 	}
 
 	[[nodiscard]] bool supportsMessageId() const override {
@@ -134,15 +136,18 @@ public:
 					return;
 				}
 				for (const auto index : state->failed) {
-					requestGoogle(
-						resolveText(state->requests[index]),
-						to,
-						[=](Ui::TranslateProviderResult result) {
-							doneOne(index, std::move(result));
-							if (!--state->remaining) {
-								doneAll();
-							}
-						});
+					const auto finish = [=](Ui::TranslateProviderResult result) {
+						doneOne(index, std::move(result));
+						if (!--state->remaining) {
+							doneAll();
+						}
+					};
+					if (!Opal::Enabled(Opal::Option::FreeTranslation)
+						|| (_allowFallback && !_allowFallback(to))) {
+						finish({ .error = Ui::TranslateProviderError::Unknown });
+					} else {
+						requestGoogle(resolveText(state->requests[index]), to, finish);
+					}
 				}
 			}));
 	}
@@ -207,6 +212,7 @@ private:
 
 	const not_null<Main::Session*> _session;
 	const std::unique_ptr<Ui::TranslateProvider> _main;
+	const Fn<bool(LanguageId)> _allowFallback;
 	QNetworkAccessManager _network;
 
 };
@@ -216,7 +222,8 @@ private:
 namespace Ui {
 
 std::unique_ptr<TranslateProvider> CreateTranslateProvider(
-		not_null<Main::Session*> session) {
+		not_null<Main::Session*> session,
+		Fn<bool(LanguageId)> allowFallback) {
 	const auto urlTemplate = OptionTranslateUrlTemplate.value();
 	if (!urlTemplate.isEmpty()
 		&& urlTemplate.contains(u"%q"_q)) {
@@ -228,7 +235,8 @@ std::unique_ptr<TranslateProvider> CreateTranslateProvider(
 	}
 	return std::make_unique<FallbackTranslateProvider>(
 		session,
-		CreateMTProtoTranslateProvider(session));
+		CreateMTProtoTranslateProvider(session),
+		std::move(allowFallback));
 }
 
 QString TranslateLanguageCode(const LanguageId &id) {

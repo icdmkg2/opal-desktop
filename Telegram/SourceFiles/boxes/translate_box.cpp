@@ -454,7 +454,9 @@ void TranslateBox(
 		bool hasCopyRestriction) {
 	struct State {
 		State(not_null<Main::Session*> session)
-		: provider(CreateTranslateProvider(session)) {
+		: provider(CreateTranslateProvider(session, [=](LanguageId id) {
+			return to.current() == id;
+		})) {
 		}
 
 		std::unique_ptr<TranslateProvider> provider;

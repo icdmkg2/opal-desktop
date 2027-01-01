@@ -1812,6 +1812,7 @@ void ComposeAiContent::updatePinnedTabs(anim::type animated) {
 
 void ComposeAiContent::cancelRequest() {
 	++_requestToken;
+	_freeTranslate = nullptr;
 	if (_requestId) {
 		if (_richSource) {
 			_session->api().request(_requestId).cancel();

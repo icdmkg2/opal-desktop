@@ -19,7 +19,8 @@ class Session;
 namespace Ui {
 
 [[nodiscard]] std::unique_ptr<TranslateProvider> CreateTranslateProvider(
-	not_null<Main::Session*> session);
+	not_null<Main::Session*> session,
+	Fn<bool(LanguageId)> allowFallback = nullptr);
 
 // ISO 639-1 code for translation requests. LanguageId::twoLetterCode cuts
 // the locale name, which is wrong for e.g. Filipino ("fil_PH" -> "fi").

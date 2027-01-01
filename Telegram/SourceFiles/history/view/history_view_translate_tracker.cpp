@@ -40,7 +40,11 @@ constexpr auto kRequestCountLimit = 20;
 
 TranslateTracker::TranslateTracker(not_null<History*> history)
 : _history(history)
-, _provider(Ui::CreateTranslateProvider(&_history->session()))
+, _provider(Ui::CreateTranslateProvider(&history->session(), [=](LanguageId to) {
+	return history->translatedTo() == to
+		&& history->peer->translationFlag() == PeerData::TranslationFlag::Enabled
+		&& Core::App().settings().translateChatEnabled();
+}))
 , _api(&_history->session().mtp())
 , _limit(kEnoughForRecognition) {
 	setup();
@@ -90,7 +94,12 @@ bool TranslateTracker::enoughForRecognition() const {
 
 void TranslateTracker::startBunch() {
 	_addedInBunch = 0;
-	_bunchTranslatedTo = _history->translatedTo();
+	const auto to = _history->translatedTo();
+	if (_bunchTranslatedTo != to) {
+		cancelToRequest();
+		cancelSentRequest();
+		_bunchTranslatedTo = to;
+	}
 	++_generation;
 }
 
@@ -112,6 +121,10 @@ bool TranslateTracker::add(
 		bool skipDependencies) {
 	Expects(_addedInBunch >= 0);
 
+	// A reply can point at a message from a different chat.
+	if (item->history() != _history && item->history() != _history->migrateFrom()) {
+		return false;
+	}
 	if ((item->out() && !item->history()->peer->autoTranslation())
 		|| item->isService()
 		|| !item->isRegular()
@@ -274,7 +287,7 @@ void TranslateTracker::requestSome() {
 		return;
 	}
 	const auto to = _history->translatedTo();
-	if (!to) {
+	if (!to || to != _bunchTranslatedTo) {
 		cancelToRequest();
 		return;
 	}
@@ -332,6 +345,11 @@ void TranslateTracker::requestSome() {
 		to,
 		[=](int index, Ui::TranslateProviderResult result) {
 			if (!_requestInProcess || (_requestToken != requestToken)) {
+				return;
+			}
+			if (to != _history->translatedTo()) {
+				cancelSentRequest();
+				cancelToRequest();
 				return;
 			}
 			if (index < 0 || index >= _requested.size()) {
