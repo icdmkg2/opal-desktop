@@ -127,6 +127,18 @@ constexpr auto kMaxBody = 5000;
 	return result;
 }
 
+void DisableAutoBackup() {
+	SetStoredValue(kAutoOnKey, false);
+	SetStoredValue(kAutoSecretKey, QJsonValue());
+	SetStoredValue(kAutoStatusKey, QJsonValue());
+}
+
+void ClearCloudSession() {
+	DisableAutoBackup();
+	SetStoredValue(kSessionKey, QJsonValue());
+	SetStoredValue(kUserKey, QJsonValue());
+}
+
 struct Answer {
 	int status = 0;
 	QJsonDocument json;
@@ -144,10 +156,11 @@ void Finish(
 		};
 		answer.network = !answer.status;
 		answer.json = QJsonDocument::fromJson(reply->readAll());
-		if (answer.status == 401) {
-			// The session was revoked (logged out on the web, or deleted).
-			SetStoredValue(kSessionKey, QJsonValue());
-			SetStoredValue(kUserKey, QJsonValue());
+		if (answer.status == 401
+			&& CloudLinked()
+			&& reply->request().rawHeader("Authorization")
+				== "Bearer " + Token().toLatin1()) {
+			ClearCloudSession();
 		}
 		done(std::move(answer));
 	});
@@ -260,6 +273,11 @@ void StartLinkPolling(
 			}
 			const auto user = object.value(u"user"_q).toObject();
 			const auto name = user.value(u"name"_q).toString();
+			if (CloudLinked()) {
+				StopLinkWait(state);
+				return;
+			}
+			DisableAutoBackup();
 			SetStoredValue(kSessionKey, object.value(u"token"_q).toString());
 			SetStoredValue(kUserKey, name);
 			if (state->box) {
@@ -1008,8 +1026,20 @@ void RunAutoBackup(bool force = false) {
 	}
 	running = true;
 	const auto withVault = StoredValue(kAutoVaultKey).toBool(true);
+	const auto token = Token();
+	const auto current = [=] {
+		return AutoOn()
+			&& token == Token()
+			&& secret == QByteArray::fromBase64(
+				StoredValue(kAutoSecretKey).toString().toLatin1())
+			&& withVault == StoredValue(kAutoVaultKey).toBool(true);
+	};
 	const auto plain = BuildBackup({ .vault = withVault });
 	SealBackupAsync(password, plain, [=](QByteArray sealed) {
+		if (!current()) {
+			running = false;
+			return;
+		}
 		if (sealed.isEmpty() || sealed.size() > kMaxEnvelope) {
 			running = false;
 			SetStoredValue(kAutoStatusKey, sealed.isEmpty()
@@ -1023,6 +1053,9 @@ void RunAutoBackup(bool force = false) {
 		body.insert(u"envelope"_q, QString::fromUtf8(sealed));
 		Post(u"/backups"_q, body, [=](Answer answer) {
 			running = false;
+			if (!current()) {
+				return;
+			}
 			if (answer.status == 200 || answer.status == 201) {
 				SetStoredValue(kAutoStatusKey, QJsonValue());
 				SetStoredValue(kAutoLastKey, double(base::unixtime::now()));
@@ -1034,6 +1067,7 @@ void RunAutoBackup(bool force = false) {
 }
 
 void EnableAutoBackup(not_null<Window::SessionController*> controller) {
+	const auto token = Token();
 	const auto weak = base::make_weak(controller);
 	AskBackupPassword(
 		controller,
@@ -1043,6 +1077,9 @@ void EnableAutoBackup(not_null<Window::SessionController*> controller) {
 			"asking. Use the same one as your other backups."_q),
 		true,
 		[=](QString password) {
+			if (token.isEmpty() || token != Token()) {
+				return;
+			}
 			const auto wrapped = ProtectForThisPc(password.toUtf8());
 			if (wrapped.isEmpty()) {
 				if (const auto strong = weak.get()) {
@@ -1059,12 +1096,6 @@ void EnableAutoBackup(not_null<Window::SessionController*> controller) {
 			SetStoredValue(kAutoOnKey, true);
 			RunAutoBackup(true);
 		});
-}
-
-void DisableAutoBackup() {
-	SetStoredValue(kAutoOnKey, false);
-	SetStoredValue(kAutoSecretKey, QJsonValue());
-	SetStoredValue(kAutoStatusKey, QJsonValue());
 }
 
 void ShowAutoScheduleBox(not_null<Window::SessionController*> controller) {
@@ -1246,14 +1277,18 @@ void CloudLink(not_null<Window::SessionController*> controller) {
 }
 
 void CloudUnlink(not_null<Window::SessionController*> controller) {
+	const auto token = Token();
 	const auto weak = base::make_weak(controller);
 	controller->show(Ui::MakeConfirmBox({
 		.text = Opal::Tr(u"Unlink cloud backup on this PC? Your backups stay in the "
 			"cloud; manage or delete them on opal.orreinis.me/account."_q),
 		.confirmed = [=](Fn<void()> close) {
+			if (token.isEmpty() || token != Token()) {
+				close();
+				return;
+			}
 			Post(u"/auth/logout"_q, QJsonObject(), [](Answer) {});
-			SetStoredValue(kSessionKey, QJsonValue());
-			SetStoredValue(kUserKey, QJsonValue());
+			ClearCloudSession();
 			close();
 			if (const auto strong = weak.get()) {
 				strong->showToast(Opal::Tr(u"Cloud backup unlinked."_q));
@@ -1264,6 +1299,7 @@ void CloudUnlink(not_null<Window::SessionController*> controller) {
 }
 
 void CloudBackupNow(not_null<Window::SessionController*> controller) {
+	const auto token = Token();
 	const auto weak = base::make_weak(controller);
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setTitle(rpl::single(Opal::Tr(u"Back up to the cloud"_q)));
@@ -1297,7 +1333,7 @@ void CloudBackupNow(not_null<Window::SessionController*> controller) {
 				[=](QString password) {
 					SealBackupAsync(password, plain, [=](QByteArray sealed) {
 						const auto strong = weak.get();
-						if (!strong) {
+						if (!strong || token.isEmpty() || token != Token()) {
 							return;
 						} else if (sealed.isEmpty()) {
 							strong->showToast(
