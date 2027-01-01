@@ -489,6 +489,7 @@ public:
 
 	[[nodiscard]] bool isTopPromoted() const;
 
+	[[nodiscard]] rpl::lifetime trackTranslation();
 	void translateOfferFrom(LanguageId id);
 	[[nodiscard]] LanguageId translateOfferedFrom() const;
 	void translateTo(LanguageId id);
@@ -725,6 +726,7 @@ private:
 	};
 	std::unique_ptr<BuildingBlock> _buildingFrontBlock;
 	std::unique_ptr<HistoryTranslation> _translation;
+	int _translationTrackers = 0;
 
 	Data::HistoryDrafts _drafts;
 	base::flat_map<Data::DraftKey, TimeId> _acceptCloudDraftsAfter;

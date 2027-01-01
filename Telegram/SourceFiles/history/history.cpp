@@ -4616,6 +4616,21 @@ bool History::isTopPromoted() const {
 	return (_flags & Flag::IsTopPromoted);
 }
 
+rpl::lifetime History::trackTranslation() {
+	++_translationTrackers;
+	return [=] {
+		if (--_translationTrackers || !_translation) {
+			return;
+		}
+		// A manual translation lasts until the last view of this chat closes.
+		translateTo({});
+		translateOfferFrom({});
+		if (const auto migrated = migrateFrom()) {
+			migrated->translateTo({});
+		}
+	};
+}
+
 void History::translateOfferFrom(LanguageId id) {
 	if (!id) {
 		if (translatedTo()) {
@@ -4629,7 +4644,7 @@ void History::translateOfferFrom(LanguageId id) {
 	} else if (!_translation) {
 		_translation = std::make_unique<HistoryTranslation>(this, id);
 		using Flag = PeerData::TranslationFlag;
-		if ((peer->autoTranslation() || Opal::IsAutoTranslateChat(peer->id))
+		if (Opal::IsAutoTranslateChat(peer->id)
 			&& (peer->translationFlag() == Flag::Enabled)) {
 			translateTo(Core::App().settings().translateTo());
 		}

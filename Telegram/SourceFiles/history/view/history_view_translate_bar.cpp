@@ -48,6 +48,13 @@ namespace {
 
 constexpr auto kToastDuration = 4 * crl::time(1000);
 
+void TranslateTo(not_null<History*> history, LanguageId id) {
+	history->translateTo(id);
+	if (const auto migrated = history->migrateFrom()) {
+		migrated->translateTo(id);
+	}
+}
+
 class TwoTextAction final : public Ui::Menu::ItemBase {
 public:
 	TwoTextAction(
@@ -288,12 +295,6 @@ void TranslateBar::setup(not_null<History*> history) {
 		updateShadowGeometry(rect);
 	}, _wrap.lifetime());
 
-	const auto translateTo = [=](LanguageId id) {
-		history->translateTo(id);
-		if (const auto migrated = history->migrateFrom()) {
-			migrated->translateTo(id);
-		}
-	};
 	const auto button = static_cast<Ui::AbstractButton*>(_wrap.entity());
 	button->resize(0, st::historyTranslateBarHeight);
 	button->setAttribute(Qt::WA_OpaquePaintEvent);
@@ -315,7 +316,9 @@ void TranslateBar::setup(not_null<History*> history) {
 	}, button->lifetime());
 
 	button->setClickedCallback([=] {
-		translateTo(history->translatedTo() ? LanguageId() : _to.current());
+		TranslateTo(
+			history,
+			history->translatedTo() ? LanguageId() : _to.current());
 	});
 
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(
@@ -388,7 +391,7 @@ void TranslateBar::setup(not_null<History*> history) {
 		const auto now = history->translatedTo();
 		return now && (now != should);
 	}) | rpl::on_next([=](LanguageId should) {
-		translateTo(should);
+		TranslateTo(history, should);
 	}, _wrap.lifetime());
 
 	rpl::combine(
@@ -507,9 +510,7 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 			? Opal::Tr(u"Stop translating automatically"_q)
 			: Opal::Tr(u"Always translate this chat"_q), [=] {
 			Opal::SetAutoTranslateChat(peerId, !automatic);
-			if (!automatic && !history->translatedTo()) {
-				history->translateTo(to);
-			}
+			TranslateTo(history, automatic ? LanguageId() : to);
 		}, &st::menuIconTranslate);
 	}
 	const auto hideBar = [=] {

@@ -52,6 +52,7 @@ TranslateTracker::~TranslateTracker() {
 }
 
 void TranslateTracker::setup() {
+	_lifetime.add(_history->trackTranslation());
 	const auto peer = _history->peer;
 	peer->updateFull();
 
